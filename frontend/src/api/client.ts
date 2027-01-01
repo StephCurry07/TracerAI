@@ -39,7 +39,14 @@ function resolveBaseUrl(raw: string): string {
 }
 
 /** Absolute (deployed) or same-origin (dev) base URL, no trailing slash. */
-export const API_BASE_URL = resolveBaseUrl(import.meta.env.VITE_API_URL ?? '')
+export const API_BASE_URL = resolveBaseUrl(
+  // A value written into the page at load time wins over the one frozen into the
+  // bundle, so a prebuilt dist/ can be pointed at another backend by editing
+  // dist/api-url.js. Empty in the normal case.
+  (typeof window === 'undefined' ? undefined : window.__TRACER_API_URL__) ??
+    import.meta.env.VITE_API_URL ??
+    '',
+)
 
 /** Absolute (deployed) or same-origin (dev) URL for a backend path. */
 export function apiUrl(path: string): string {

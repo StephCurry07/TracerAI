@@ -75,3 +75,48 @@ def test_a_missing_native_library_degrades_ocr_instead_of_failing(monkeypatch) -
     monkeypatch.setitem(sys.modules, "rapidocr_onnxruntime", fake)
 
     assert vision_classical._build_ocr() is None
+
+
+# ------------------------------------------------- the launcher disagrees
+
+def _run(monkeypatch, argv: list[str], **env: str) -> None:
+    from app.main import warn_about_binding
+
+    for name in ENV_VARS:
+        monkeypatch.delenv(name, raising=False)
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr("sys.argv", ["uvicorn", "app.main:app", *argv])
+    warn_about_binding()
+
+
+def test_a_wrong_port_is_named_in_the_log(monkeypatch, capsys) -> None:
+    """The exact launcher that produced 'no open ports detected'."""
+    _run(monkeypatch, ["--port", "8001"], PORT="10000")
+    out = capsys.readouterr().out
+    assert "PORT=10000" in out
+    assert "--port 8001" in out
+    assert "python -m app" in out
+
+
+def test_loopback_binding_is_named_in_the_log(monkeypatch, capsys) -> None:
+    _run(monkeypatch, ["--host", "127.0.0.1", "--port", "10000"], PORT="10000")
+    out = capsys.readouterr().out
+    assert "--host 127.0.0.1" in out
+
+
+def test_reload_is_named_in_the_log(monkeypatch, capsys) -> None:
+    """The reloader supervises the socket in a child process."""
+    _run(monkeypatch, ["--reload"], PORT="10000")
+    assert "--reload" in capsys.readouterr().out
+
+
+def test_the_recommended_command_is_quiet(monkeypatch, capsys) -> None:
+    """`python -m app` passes no bind flags and must not be accused."""
+    _run(monkeypatch, [], PORT="10000")
+    assert capsys.readouterr().out == ""
+
+
+def test_a_laptop_without_PORT_is_quiet(monkeypatch, capsys) -> None:
+    _run(monkeypatch, ["--port", "8000"])
+    assert capsys.readouterr().out == ""

@@ -15,6 +15,13 @@
       content="TracerAI — decide whether to recall a van from two-camera evidence, with every route and rejection reason visible."
     />
     <title>TracerAI</title>
+    <!--
+      Optional: where the API lives. A classic script, so it runs before the
+      module bundle and can override the URL baked in at build time. Edit this
+      file in the built dist/ folder to point a prebuilt bundle at another
+      backend without rebuilding. See public/api-url.js.
+    -->
+    <script src="/api-url.js"></script>
     <script>
       try {
         const t = localStorage.getItem('tracer-theme')

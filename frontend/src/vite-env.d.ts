@@ -13,3 +13,11 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv
 }
+
+interface Window {
+  /**
+   * Set by `public/api-url.js`, which ships in the build and can be edited in a
+   * published `dist` folder. Overrides the value baked in at build time.
+   */
+  __TRACER_API_URL__?: string
+}

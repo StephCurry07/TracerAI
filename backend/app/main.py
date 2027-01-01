@@ -27,11 +27,47 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 import os
+import sys
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.routers import explain, extract, solve
+
+
+def warn_about_binding() -> None:
+    """Say so when the platform's port and the command line disagree.
+
+    A platform sets ``PORT`` and forwards to it on 0.0.0.0. Start the process with
+    ``--port 8001`` (or without ``--host 0.0.0.0``, or with ``--reload``, which
+    hands the socket to a child supervisor) and the platform finds nothing
+    listening — reported as "no open ports detected", which reads like a crash and
+    is not one.
+
+    This only prints. It never changes how the app behaves, because a wrong guess
+    about someone's launcher must not break a working deployment.
+    """
+    port = (os.getenv("PORT") or "").strip()
+    if not port:
+        return  # local development: the command line is the whole story
+
+    argv = sys.argv
+    disagreements: list[str] = []
+    for flag in ("--host", "--port"):
+        if flag in argv:
+            index = argv.index(flag)
+            value = argv[index + 1] if index + 1 < len(argv) else "(missing)"
+            disagreements.append(f"{flag} {value}")
+    if "--reload" in argv:
+        disagreements.append("--reload (the socket belongs to the reloader child)")
+    if not disagreements:
+        return
+
+    print(
+        f"platform: PORT={port} is set, but this process was started with "
+        f"{', '.join(disagreements)}. The platform forwards to PORT on 0.0.0.0, "
+        "so traffic will not reach it. Start it with `python -m app`."
+    )
 
 
 def announce_vision() -> None:
@@ -153,3 +189,4 @@ def create_app() -> FastAPI:
 
 
 app = create_app()
+warn_about_binding()

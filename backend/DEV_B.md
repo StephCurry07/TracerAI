@@ -113,6 +113,44 @@ serving on http://0.0.0.0:10000
   `ocr: engine unavailable (...)` and extraction degrades to markings only —
   timestamps become review tasks — instead of every upload answering 500.
 
+### The values a platform dashboard needs
+
+Set these by hand when a service is created in a UI instead of from a blueprint.
+The two halves are separate services.
+
+**Backend (web service)**
+
+| Setting | Value |
+|---|---|
+| Start command | `python -m app` |
+| Health check path | `/docs` |
+| `TRACER_CORS_ORIGINS` | the frontend's origin, e.g. `https://tracerai-frontend.onrender.com` |
+| `TRACER_VISION_PROVIDER` | `classical` |
+
+`python -m uvicorn app.main:app --reload --port 8001` does **not** work here, for
+three separate reasons: it binds `127.0.0.1` so nothing outside the container can
+reach it; `--port 8001` ignores the `PORT` the platform forwards to; and
+`--reload` hands the socket to a supervisor child. Setting `TRACER_API_PORT` on
+the backend does not help either — that name is for this project's own entry
+point and for the Vite proxy, not for uvicorn. `python -m app` exists to make all
+of that one word.
+
+**Frontend (static site)**
+
+| Setting | Value |
+|---|---|
+| Build command | `npm ci && npm run build` |
+| Publish directory | `dist` |
+| `VITE_API_URL` | the backend's origin, e.g. `https://tracerai-api.onrender.com` |
+
+`VITE_API_URL` is baked in by the build, so a static site that publishes a
+`dist` folder **built elsewhere** never sees it. Two ways out: let the host run
+the build command above, or edit the one line in the published `dist/api-url.js`
+— a classic script, loaded before the bundle, that sets
+`window.__TRACER_API_URL__` and overrides the build-time value without a rebuild.
+`TRACER_API_PORT` means nothing in a deployed frontend: it configures the dev
+proxy, and no dev proxy exists in production.
+
 | Variable | Default | Purpose |
 |---|---|---|
 | `TRACER_VISION_PROVIDER` | unset → local classical extractor when no `TRACER_LLM_*` credentials are set | `classical`/`opencv`/`local` selects OpenCV geometry + RapidOCR; `openai`/`openai-compatible`/`compatible`/`groq`/`openrouter`/`mistral`/`ollama`/`vllm` selects the OpenAI-compatible adapter; `null`/`none`/`off` disables extraction (`503` on cache misses). Unknown/misconfigured providers fail closed with `503`. |
