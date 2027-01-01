@@ -135,6 +135,11 @@ export interface Observation {
   marking: string | null
   destination: string | null
   needsReview: boolean
+  /**
+   * Why a field is blank: two readers disagreed, or the cross-check could not
+   * run. Never a value — the operator still supplies or confirms the field.
+   */
+  reviewNote?: string | null
 }
 
 export type ExtractMode = 'live' | 'cached'

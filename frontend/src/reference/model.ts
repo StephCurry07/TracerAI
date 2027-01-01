@@ -27,6 +27,9 @@ export interface CaseData {
   exact: Calibration
   images: Record<string, string>
   extractionMode: ExtractionMode | null
+  /** evidence id -> why that field needs a human (readers disagreed, or the
+   *  cross-check did not run). Empty for a manual or clean extraction. */
+  reviewNotes: Record<string, string>
 }
 
 export interface Sim {
@@ -77,6 +80,7 @@ export function emptyCase(): CaseData {
     exact: { id: 'E08', offsets: [] },
     images: {},
     extractionMode: null,
+    reviewNotes: {},
   }
 }
 
@@ -568,6 +572,7 @@ export function caseFromExtraction(
       marking: string | null
       destination: string | null
       needsReview: boolean
+      reviewNote?: string | null
     }[]
     witness: Witness | null
     mode: 'live' | 'cached'
@@ -655,6 +660,12 @@ export function caseFromExtraction(
     exact,
     images,
     extractionMode: response.mode,
+    // A blank field is only useful to the operator if it says why it is blank.
+    reviewNotes: Object.fromEntries(
+      response.observations
+        .filter((obs) => typeof obs.reviewNote === 'string' && obs.reviewNote)
+        .map((obs) => [obs.id, obs.reviewNote as string]),
+    ),
   }
 }
 
@@ -695,6 +706,7 @@ export function caseManual(
     exact: { id: 'E08', offsets: [] },
     images,
     extractionMode: 'manual',
+    reviewNotes: {},
   }
 }
 

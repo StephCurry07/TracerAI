@@ -374,6 +374,23 @@ export function ReviewForm({
           : 'Compare each extracted value with its source still. OCR reads times and sticker shapes; confirm which inventory item each desk sticker belongs to, then set the required item. Nothing is inferred from destination.'}
       </p>
 
+      {Object.keys(draft.reviewNotes ?? {}).length > 0 ? (
+        <div className="review-banner need">
+          <strong>Fields that need a human</strong>
+          <ul>
+            {Object.entries(draft.reviewNotes).map(([id, note]) => (
+              <li key={id}>
+                <strong>{id}</strong> — {note}
+              </li>
+            ))}
+          </ul>
+          <span className="m">
+            Check the still and type the value from a source you trust. A reader
+            that guessed, even correctly, has not read the frame.
+          </span>
+        </div>
+      ) : null}
+
       {liveMissing.length > 0 ? (
         <div className="review-banner need">
           <strong>
