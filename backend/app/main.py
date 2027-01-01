@@ -4,6 +4,9 @@ Run from ``backend/``::
 
     python -m uvicorn app.main:app --reload --port 8000
 
+8000 is the documented default. If that port is taken, serve another one and
+start Vite against it with ``TRACER_API_PORT`` (see ``backend/DEV_A.md``).
+
 Docs land at ``http://localhost:8000/docs`` and must list all three routes at
 checkpoint CP1: ``/api/extract`` (Dev B), ``/api/solve`` (Dev A) and
 ``/api/explain`` (Dev B). The Vite dev server proxies relative ``/api`` calls

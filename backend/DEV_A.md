@@ -68,6 +68,22 @@ tests; the contract suite reports as collected-but-skipped.
 
 ## Environment
 
-`cd backend && python -m pip install -r requirements.txt`, then
-`python -m uvicorn app.main:app --reload --port 8000`. No secrets, no database,
-no network on the solve path. Provider credentials belong to B's adapters only.
+```bash
+cd backend
+python -m pip install -r requirements.txt
+python -m uvicorn app.main:app --reload --port 8000
+```
+
+No secrets, no database, no network on the solve path.
+
+**Ports.** 8000 is the documented default. If it is already taken, pick another
+port for uvicorn and start Vite against the same one — the proxy reads
+`TRACER_API_PORT`:
+
+```bash
+python -m uvicorn app.main:app --reload --port 8001
+cd ../frontend && TRACER_API_PORT=8001 npm run dev
+```
+
+`http://localhost:5173` with no backend still works: sample mode reads the seven
+fixtures directly, which is what keeps the CP1 demo alive.
