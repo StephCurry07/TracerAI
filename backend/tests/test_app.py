@@ -6,10 +6,11 @@ rewritten at CP2: they test the wiring and the schema, not a stub response.
 
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
-from tests.conftest import load_fixture
+from tests.conftest import FIXTURE_NAMES, load_fixture
 
 client = TestClient(app)
 
@@ -79,3 +80,32 @@ def test_unreviewed_snapshot_answers_422() -> None:
 
     assert response.status_code == 422
     assert "sticker marking" in response.text
+
+
+@pytest.mark.parametrize("name", FIXTURE_NAMES)
+def test_solve_answers_the_fixture_exactly_over_http(name: str) -> None:
+    """The wire result *is* the stored response: no re-derivation on the way out."""
+    case = load_fixture(name)
+    response = client.post("/api/solve", json=case["request"])
+    assert response.status_code == 200, response.text
+    assert response.json() == case["response"]
+
+
+def test_impossible_evidence_is_200_and_not_an_error() -> None:
+    response = client.post("/api/solve", json=load_fixture("inconsistent")["request"])
+    assert response.status_code == 200
+    assert response.json()["status"] == "INCONSISTENT"
+
+
+def test_explain_recomputes_the_solve_and_stays_grounded() -> None:
+    """The Dev A / Dev B seam, with no narrator and no model configured."""
+    response = client.post("/api/explain", json=load_fixture("exact")["request"])
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["mode"] == "template"
+    assert body["claims"]
+    text = " ".join(claim["text"] for claim in body["claims"]).lower()
+    assert "projector" in text and "north" in text
+    for claim in body["claims"]:
+        assert isinstance(claim["evidenceIds"], list)

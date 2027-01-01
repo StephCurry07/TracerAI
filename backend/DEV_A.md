@@ -13,12 +13,14 @@ nothing here imports those beyond registering B's two routers in `app/main.py`.
 | `app/main.py` | FastAPI app, registers the three routes, `/docs` | **done** |
 | `app/routers/solve.py` | `POST /api/solve` transport | **done** (answers 501 until the pure function lands) |
 | `requirements.txt` | Shared backend manifest, pinned | **done** |
-| `app/solver.py` | Enumerate offsets and assignments, feasibility, assemble the result | **next** |
-| `app/decision.py` | Status, `possibleItems`, `resolvingOffsets`, `items_for_offsets` | **next** |
-| `tests/test_solve_contract.py` | The seven fixtures exact + edit semantics | written, skipped until `app/solver.py` |
+| `app/solver.py` | Enumerate offsets and assignments, feasibility, assemble the result | **done** |
+| `app/decision.py` | Status, `possibleItems`, `resolvingOffsets`, `items_for_offsets` | **done** |
+| `tests/test_solve_contract.py` | The seven fixtures exact + edit semantics | **done**, 21 cases |
 
-`pytest -q` from `backend/` now runs B's 107 tests plus the new schema and shell
-tests; the contract suite reports as collected-but-skipped.
+`pytest -q` from `backend/` runs **187 tests, none skipped**: the seven fixtures
+byte-for-byte through `solve()` and again through `POST /api/solve`, the edit and
+shuffle semantics, the schema rules, Dev B's suite, and one end-to-end
+`/api/explain` call against the real solver.
 
 ## What the solver has to do (and nothing else)
 

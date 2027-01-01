@@ -83,6 +83,17 @@ def _clean(value: object) -> str | None:
     return text or None
 
 
+def _label(value: object) -> str | None:
+    """Labels are matched against lowercase inventory keys and destinations.
+
+    Models habitually answer ``"Circle"`` or ``"North"``; the contract spells
+    them ``circle`` and ``north``, and the operator should not have to re-type a
+    correct reading just to fix its case.
+    """
+    text = _clean(value)
+    return text.lower() if text else None
+
+
 def _normalize_clock(value: object) -> str | None:
     """Accept only HH:MM:SS. Anything else becomes None and needs review."""
     text = _clean(value)
@@ -116,9 +127,9 @@ def normalize_record(
 
     if entry.role == "dock":
         marking = None
-        destination = _clean(payload.get("destination"))
+        destination = _label(payload.get("destination"))
     elif entry.role == "desk":
-        marking = _clean(payload.get("marking"))
+        marking = _label(payload.get("marking"))
         destination = None
     else:  # flashA / flashB: the clock pair, nothing else
         marking = None

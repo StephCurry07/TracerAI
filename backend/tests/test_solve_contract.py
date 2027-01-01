@@ -1,9 +1,5 @@
 """The seven shared fixtures, exactly (Dev A's CP2 acceptance suite).
 
-Skipped at CP1 so ``pytest -q`` reports the cases as collected-but-pending. The
-solver import happens inside each test, so removing the ``pytestmark`` below is
-the only edit needed once ``app/solver.py`` lands.
-
 Nothing here may change an expected value: the fixtures are the contract and a
 failing assertion means the solver is wrong, not that the expectation is stale.
 """
@@ -15,8 +11,6 @@ import copy
 import pytest
 
 from tests.conftest import FIXTURE_NAMES, load_fixture
-
-pytestmark = pytest.mark.skip(reason="CP2: app/solver.py lands in the next commit")
 
 
 def request_of(name: str) -> dict:
@@ -103,7 +97,9 @@ def test_calibration_outside_the_clock_set_is_inconsistent() -> None:
 
 def test_a_range_settles_identity_only_when_one_item_survives() -> None:
     from app.decision import items_for_offsets
+    from app.models import SolveRequest
 
-    result = solve(request_of("ambiguous"))
-    assert items_for_offsets(result, [5]) == {"mixer", "projector"}
-    assert items_for_offsets(result, [6, 7]) == {"projector"}
+    request = SolveRequest.model_validate(request_of("ambiguous"))
+    result = solve(request)
+    assert items_for_offsets(request, result, [5]) == {"mixer", "projector"}
+    assert items_for_offsets(request, result, [6, 7]) == {"projector"}
