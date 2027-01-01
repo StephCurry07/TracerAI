@@ -1,0 +1,55 @@
+services:
+  # Backend API (FastAPI)
+  - type: web
+    name: tracerai-api
+    runtime: python
+    region: oregon
+    plan: starter
+    rootDir: backend
+    buildCommand: pip install --upgrade pip && pip install -r requirements.txt
+    startCommand: python -m uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /docs
+    envVars:
+      - key: TRACER_VISION_PROVIDER
+        value: classical
+      - key: TRACER_VISION_JSON_MODE
+        value: "1"
+      - key: TRACER_CACHE_DIR
+        value: /opt/render/project/src/backend/uploads/extraction-cache
+      # Optional: Set these for model-based extraction/explanation
+      # - key: TRACER_VISION_MODEL
+      #   sync: false
+      # - key: TRACER_VISION_API_KEY
+      #   sync: false
+      # - key: TRACER_VISION_BASE_URL
+      #   value: https://api.openai.com/v1
+      # - key: TRACER_LLM_API_KEY
+      #   sync: false
+      # - key: TRACER_LLM_MODEL
+      #   sync: false
+      # - key: TRACER_LLM_BASE_URL
+      #   value: https://api.openai.com/v1
+    autoDeployTrigger: commit
+    scaling:
+      minInstances: 1
+      maxInstances: 2
+
+  # Frontend (React + Vite static site)
+  - type: web
+    name: tracerai-frontend
+    runtime: static
+    region: oregon
+    plan: starter
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: ./dist
+    envVars:
+      - key: TRACER_API_URL
+        fromService:
+          name: tracerai-api
+          property: hostport
+    autoDeployTrigger: commit
+
+previews:
+  generation: automatic
+  expireAfterDays: 7
