@@ -1,17 +1,18 @@
 @import "tailwindcss";
+@import "tw-animate-css";
 
 :root {
-  --canvas: #080c14;
-  --panel: #111827;
-  --line: #334155;
-  --ink: #f8fafc;
-  --muted: #cbd5e1;
-  --accent: #3b82f6;
-  --focus: #93c5fd;
-  --verified: #10b981;
-  --uncertain: #f59e0b;
-  --rejected: #ef4444;
-  --conflict: #c4b5fd;
+  --canvas: #f2f4fb;
+  --panel: #ffffff;
+  --line: #d9e0ee;
+  --ink: #0b1220;
+  --muted: #5b667c;
+  --accent: #4f46e5;
+  --focus: #6366f1;
+  --verified: #059669;
+  --uncertain: #d97706;
+  --rejected: #e11d48;
+  --conflict: #7c3aed;
 }
 
 @theme inline {
@@ -26,13 +27,14 @@
   --color-uncertain: var(--uncertain);
   --color-rejected: var(--rejected);
   --color-conflict: var(--conflict);
-  --font-sans: "Geist Variable", "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: "Geist Mono Variable", "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-sans: "Manrope Variable", "Manrope", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Sora Variable", "Sora", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 @layer base {
   html {
-    color-scheme: dark;
+    color-scheme: light;
   }
 
   body {
@@ -42,10 +44,53 @@
     color: var(--ink);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(15, 23, 42, 0.18) transparent;
+  }
+
+  ::selection {
+    background: rgba(79, 70, 229, 0.16);
+    color: var(--ink);
   }
 
   :focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 2px;
   }
+}
+
+.panel-card {
+  border-radius: 1rem;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.92) 0%, rgba(255, 255, 255, 0.72) 100%);
+  backdrop-filter: blur(22px) saturate(140%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 24px 60px -36px rgba(30, 41, 59, 0.32),
+    0 2px 6px rgba(15, 23, 42, 0.04);
+}
+
+.bg-grid {
+  background-image:
+    linear-gradient(to right, rgba(15, 23, 42, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 23, 42, 0.045) 1px, transparent 1px);
+  background-size: 54px 54px;
+  mask-image: radial-gradient(ellipse 85% 65% at 50% 0%, black 20%, transparent 80%);
+}
+
+.bg-noise {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
+  opacity: 0.035;
+  mix-blend-mode: multiply;
+}
+
+.text-gradient {
+  background: linear-gradient(120deg, #1e1b4b 0%, #4338ca 48%, #7c3aed 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }

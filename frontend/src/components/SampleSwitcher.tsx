@@ -1,5 +1,6 @@
 import { FIXTURE_NAMES, FIXTURES, type FixtureName } from "@/api/fixtures"
-import { STATUS_META, type Tone } from "@/lib/decision"
+import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select"
+import { STATUS_META, TONE_ACCENT } from "@/lib/decision"
 import { cn } from "@/lib/utils"
 
 const LABELS: Record<FixtureName, string> = {
@@ -12,43 +13,48 @@ const LABELS: Record<FixtureName, string> = {
   venue2: "Venue 2",
 }
 
-const TONE_DOT: Record<Tone, string> = {
-  muted: "bg-muted",
-  uncertain: "bg-uncertain",
-  verified: "bg-verified",
-  rejected: "bg-rejected",
-  conflict: "bg-conflict",
-}
-
 interface SampleSwitcherProps {
   venue: FixtureName
   onSelect: (name: FixtureName) => void
 }
 
 export function SampleSwitcher({ venue, onSelect }: SampleSwitcherProps) {
+  const pair = FIXTURES[venue]
+  const meta = STATUS_META[pair.response.status]
+
   return (
-    <nav aria-label="Sample fixtures" className="flex flex-wrap items-center gap-1.5">
-      {FIXTURE_NAMES.map((name) => {
-        const active = name === venue
-        const tone = STATUS_META[FIXTURES[name].response.status].tone
-        return (
-          <button
-            key={name}
-            type="button"
-            aria-pressed={active}
-            onClick={() => onSelect(name)}
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
-              active
-                ? "border-accent bg-accent/15 text-ink"
-                : "border-line bg-transparent text-muted hover:bg-white/5 hover:text-ink",
-            )}
-          >
-            <span aria-hidden="true" className={cn("size-1.5 rounded-full", TONE_DOT[tone])} />
-            {LABELS[name]}
-          </button>
-        )
-      })}
-    </nav>
+    <div className="flex items-center gap-2.5">
+      <span className="hidden text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400 md:inline">
+        Sample
+      </span>
+      <Select value={venue} onValueChange={(value) => onSelect(value as FixtureName)}>
+        <SelectTrigger aria-label="Sample fixture" className="h-10 min-w-[196px]">
+          <span className="flex items-center gap-2.5">
+            <span className={cn("size-2 rounded-full shadow-sm", TONE_ACCENT[meta.tone].dot)} />
+            <span className="font-semibold text-slate-900">{LABELS[venue]}</span>
+            <span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-500 tabular-nums">
+              {pair.response.feasibleCount} / {pair.response.assignmentCount}
+            </span>
+          </span>
+        </SelectTrigger>
+        <SelectContent align="end">
+          {FIXTURE_NAMES.map((name) => {
+            const itemPair = FIXTURES[name]
+            const itemMeta = STATUS_META[itemPair.response.status]
+            return (
+              <SelectItem key={name} value={name}>
+                <span className="flex w-full items-center gap-2.5">
+                  <span className={cn("size-2 rounded-full", TONE_ACCENT[itemMeta.tone].dot)} />
+                  <span className="flex-1 font-medium">{LABELS[name]}</span>
+                  <span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-500 tabular-nums">
+                    {itemPair.response.feasibleCount} / {itemPair.response.assignmentCount}
+                  </span>
+                </span>
+              </SelectItem>
+            )
+          })}
+        </SelectContent>
+      </Select>
+    </div>
   )
 }

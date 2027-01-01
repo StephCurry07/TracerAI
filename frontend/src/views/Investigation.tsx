@@ -1,14 +1,15 @@
+import { motion, useReducedMotion } from "motion/react"
 import { RotateCcw } from "lucide-react"
 
 import { DecisionStrip } from "@/components/DecisionStrip"
 import { EvidenceRail } from "@/components/EvidenceRail"
+import { LogoMark } from "@/components/Logo"
 import { ReasonPanel } from "@/components/ReasonPanel"
 import { SampleSwitcher } from "@/components/SampleSwitcher"
 import { ScenarioTable } from "@/components/ScenarioTable"
 import { Timeline } from "@/components/Timeline"
-import { WhatIfPanel } from "@/components/WhatIfPanel"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { STATUS_META, TONE_ACCENT } from "@/lib/decision"
 import { useInvestigation } from "@/state/investigation"
 
 export function Investigation() {
@@ -20,45 +21,86 @@ export function Investigation() {
   const loadSample = useInvestigation((state) => state.loadSample)
   const resetVenue = useInvestigation((state) => state.resetVenue)
   const inspectOffset = useInvestigation((state) => state.inspectOffset)
+  const reduceMotion = useReducedMotion()
+  const tone = TONE_ACCENT[STATUS_META[result.status].tone]
 
   return (
-    <div className="min-h-screen bg-canvas text-ink">
-      <header className="border-b border-line bg-panel">
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-3 px-6 py-3">
-          <div className="flex items-center gap-2">
-            <span
-              aria-hidden="true"
-              className="grid size-7 place-items-center rounded-md bg-accent text-xs font-semibold text-white"
-            >
-              T
-            </span>
-            <span className="text-sm font-semibold tracking-tight">TracerAI</span>
+    <div className="relative min-h-screen overflow-x-hidden text-ink">
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden">
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_120%_85%_at_50%_-15%,#ffffff_0%,#eef2ff_36%,#f5f3ff_60%,#eff6ff_100%)]" />
+        <div className="bg-grid absolute inset-0" />
+        <div className="bg-noise absolute inset-0" />
+        <motion.div
+          className="absolute -top-40 -left-24 size-[560px] rounded-full bg-indigo-400/35 blur-[140px]"
+          animate={reduceMotion ? undefined : { x: [0, 36, 0], y: [0, 22, 0], scale: [1, 1.06, 1] }}
+          transition={{ duration: 22, repeat: Infinity, ease: "easeInOut" }}
+        />
+        <motion.div
+          className="absolute top-1/4 -right-28 size-[520px] rounded-full bg-sky-400/30 blur-[140px]"
+          animate={reduceMotion ? undefined : { x: [0, -28, 0], y: [0, 26, 0] }}
+          transition={{ duration: 26, repeat: Infinity, ease: "easeInOut" }}
+        />
+        <motion.div
+          className="absolute -bottom-32 left-1/3 size-[480px] rounded-full blur-[150px]"
+          animate={{ backgroundColor: tone.glow }}
+          transition={reduceMotion ? { duration: 0 } : { duration: 0.6 }}
+        />
+        <div className="absolute inset-x-0 top-0 h-[520px] bg-gradient-to-b from-white/80 via-white/20 to-transparent" />
+      </div>
+
+      <header className="sticky top-0 z-30 border-b border-slate-900/[0.06] bg-white/65 backdrop-blur-2xl">
+        <div className="mx-auto flex h-[72px] max-w-[1400px] items-center justify-between gap-3 px-5 sm:px-6 lg:px-8">
+          <div className="flex items-center gap-3.5">
+            <div className="relative">
+              <div className="absolute -inset-1 rounded-2xl bg-gradient-to-br from-indigo-500/35 to-sky-400/35 blur-lg" />
+              <LogoMark className="relative size-10 drop-shadow-[0_10px_18px_rgba(79,70,229,0.35)]" />
+            </div>
+            <div className="leading-tight">
+              <div className="font-display text-[19px] font-semibold tracking-[-0.03em] text-slate-900">
+                Tracer<span className="text-gradient">AI</span>
+              </div>
+              <div className="text-[9px] font-bold uppercase tracking-[0.22em] text-slate-500/80">
+                Van recall investigation
+              </div>
+            </div>
           </div>
-          <SampleSwitcher venue={venue} onSelect={loadSample} />
-          <div className="ml-auto flex items-center gap-2">
-            <Badge className="border border-line bg-canvas text-muted">Sample replay</Badge>
-            <Button variant="outline" size="sm" onClick={resetVenue}>
+
+          <div className="flex items-center gap-2.5">
+            <SampleSwitcher venue={venue} onSelect={loadSample} />
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={resetVenue}
+              className="h-10 gap-1.5 rounded-xl border border-slate-200/80 bg-white/80 px-3.5 text-xs text-slate-600 shadow-sm shadow-slate-900/5 hover:bg-white hover:text-slate-900"
+            >
               <RotateCcw aria-hidden="true" className="size-3.5" />
-              Reset
+              <span className="hidden sm:inline">Reset</span>
             </Button>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-[1440px] space-y-4 px-6 py-4">
+      <main className="relative z-10 mx-auto max-w-[1400px] space-y-5 px-5 py-6 sm:px-6 lg:px-8">
         <DecisionStrip snapshot={snapshot} result={result} sourceMode={sourceMode} />
-        <div className="grid gap-4 xl:grid-cols-[288px_minmax(0,1fr)_320px]">
+
+        <div className="grid gap-5 xl:grid-cols-[288px_minmax(0,1fr)_320px]">
           <EvidenceRail snapshot={snapshot} />
-          <div className="min-w-0 space-y-4">
-            <Timeline snapshot={snapshot} inspectedOffset={inspectedOffset} onInspectOffset={inspectOffset} />
-            <ScenarioTable result={result} />
+          <div className="min-w-0 space-y-5">
+            <Timeline
+              key={venue}
+              snapshot={snapshot}
+              result={result}
+              inspectedOffset={inspectedOffset}
+              onInspectOffset={inspectOffset}
+            />
+            <ScenarioTable key={`table-${venue}`} result={result} />
           </div>
           <ReasonPanel snapshot={snapshot} result={result} />
         </div>
-        <WhatIfPanel />
-        <footer className="pb-2 text-xs text-muted">
-          Sample mode uses the seven root fixtures directly. Backend not required; live extraction and solving arrive
-          in the next checkpoints.
+
+        <footer className="flex flex-wrap items-center justify-between gap-2 px-1 pb-4 pt-1 text-[11px] text-slate-400">
+          <span>TracerAI · HackOrbit 04 · Problem 04</span>
+          <span>Sample mode reads the seven root fixtures · live extraction and solving arrive next</span>
         </footer>
       </main>
     </div>

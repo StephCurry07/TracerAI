@@ -36,6 +36,34 @@ export const STATUS_META: Record<Status, StatusMeta> = {
   },
 }
 
+export const TONE_ACCENT: Record<Tone, { glow: string; badge: string; dot: string }> = {
+  muted: {
+    glow: "rgba(148, 163, 184, 0.22)",
+    badge: "border-slate-200 bg-slate-100/90 text-slate-600",
+    dot: "bg-slate-400",
+  },
+  uncertain: {
+    glow: "rgba(245, 158, 11, 0.20)",
+    badge: "border-amber-200 bg-amber-50 text-amber-700",
+    dot: "bg-amber-500",
+  },
+  verified: {
+    glow: "rgba(16, 185, 129, 0.20)",
+    badge: "border-emerald-200 bg-emerald-50 text-emerald-700",
+    dot: "bg-emerald-500",
+  },
+  rejected: {
+    glow: "rgba(244, 63, 94, 0.18)",
+    badge: "border-rose-200 bg-rose-50 text-rose-700",
+    dot: "bg-rose-500",
+  },
+  conflict: {
+    glow: "rgba(139, 92, 246, 0.20)",
+    badge: "border-violet-200 bg-violet-50 text-violet-700",
+    dot: "bg-violet-500",
+  },
+}
+
 function capitalize(value: string): string {
   return value.charAt(0).toUpperCase() + value.slice(1)
 }
