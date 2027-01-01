@@ -1,10 +1,34 @@
+import hashlib
 import json
-from typing import Annotated
+import logging
+from typing import Annotated, Sequence
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import ValidationError
 
-from app.schemas.extraction import ExtractionResponse, ManifestEntry
+from app.adapters.vision import SourceFrame, VisionAdapter, normalize_observation
+from app.adapters.witness import WitnessAdapter
+from app.cache.extraction_cache import CacheKey, ExtractionCache
+from app.dependencies import (
+    get_extraction_cache,
+    get_extraction_version,
+    get_vision_adapter,
+    get_witness_adapter,
+)
+from app.schemas.extraction import (
+    ExtractionResponse,
+    ManifestEntry,
+    Observation,
+    WitnessExtraction,
+)
+
+logger = logging.getLogger(__name__)
+
+UNAVAILABLE_DETAIL = (
+    "Extraction is unavailable and no matching cached extraction was found. "
+    "Enter or review observations manually."
+)
+WITNESS_ID = "W01"
 
 router = APIRouter(prefix="/api", tags=["extraction"])
 
@@ -43,17 +67,153 @@ def parse_manifest(
     return entries
 
 
+def _content_digest(content: bytes) -> str:
+    return hashlib.sha256(content).hexdigest()
+
+
+def _text_digest(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _canonical_reference(value: str | None, known_values: Sequence[str]) -> str | None:
+    if value is None:
+        return None
+    cleaned = value.strip()
+    if not cleaned:
+        return None
+    for known in known_values:
+        if known.casefold() == cleaned.casefold():
+            return known
+    return None
+
+
+def _resolve_witness(
+    witness: WitnessExtraction,
+    text: str,
+    observations: Sequence[Observation],
+) -> WitnessExtraction:
+    known_markings = sorted(
+        {
+            observation.marking
+            for observation in observations
+            if observation.role == "desk" and observation.marking is not None
+        }
+    )
+    known_destinations = sorted(
+        {
+            observation.destination
+            for observation in observations
+            if observation.role == "dock" and observation.destination is not None
+        }
+    )
+    return WitnessExtraction(
+        id=WITNESS_ID,
+        text=text,
+        marking=_canonical_reference(witness.marking, known_markings),
+        destination=_canonical_reference(witness.destination, known_destinations),
+    )
+
+
 @router.post(
     "/extract",
     response_model=ExtractionResponse,
     responses={
         422: {"description": "Malformed manifest or missing upload fields"},
-        501: {"description": "Extraction adapter not wired yet"},
         503: {"description": "Extraction unavailable with no matching cache; offer manual entry"},
     },
 )
 async def extract(
     entries: Annotated[list[ManifestEntry], Depends(parse_manifest)],
+    files: Annotated[list[UploadFile], File(description="Stills and flash frames in manifest order")],
+    cache: Annotated[ExtractionCache, Depends(get_extraction_cache)],
+    extraction_version: Annotated[str, Depends(get_extraction_version)],
+    vision_adapter: Annotated[VisionAdapter | None, Depends(get_vision_adapter)],
+    witness_adapter: Annotated[WitnessAdapter | None, Depends(get_witness_adapter)],
     witness: Annotated[str | None, Form(description="Optional witness statement text")] = None,
 ) -> ExtractionResponse:
-    raise HTTPException(status_code=501, detail="Extraction adapter not implemented yet")
+    frames: list[SourceFrame] = []
+    for entry, upload in zip(entries, files):
+        content = await upload.read()
+        frames.append(
+            SourceFrame(
+                entry=entry,
+                filename=upload.filename or f"{entry.id}.png",
+                content=content,
+            )
+        )
+
+    observations_by_index: dict[int, Observation] = {}
+    all_cached = True
+    for index, frame in enumerate(frames):
+        key = CacheKey(
+            content_digest=_content_digest(frame.content),
+            role=frame.entry.role,
+            extraction_version=extraction_version,
+        )
+        cached = cache.get(key)
+        if isinstance(cached, Observation):
+            observations_by_index[index] = normalize_observation(cached, frame.entry)
+        else:
+            all_cached = False
+
+    missing_indices = [index for index in range(len(frames)) if index not in observations_by_index]
+    if missing_indices:
+        if vision_adapter is None:
+            raise HTTPException(status_code=503, detail=UNAVAILABLE_DETAIL)
+        for index in missing_indices:
+            frame = frames[index]
+            try:
+                raw_observation = await vision_adapter.extract_frame(frame)
+                normalized = normalize_observation(raw_observation, frame.entry)
+            except Exception as exc:
+                logger.warning("Vision extraction failed: %s", exc)
+                raise HTTPException(status_code=503, detail=UNAVAILABLE_DETAIL) from exc
+            key = CacheKey(
+                content_digest=_content_digest(frame.content),
+                role=frame.entry.role,
+                extraction_version=extraction_version,
+            )
+            try:
+                cache.put(key, normalized)
+            except OSError as exc:
+                logger.warning("Extraction cache write failed: %s", exc)
+            observations_by_index[index] = normalized
+
+    observations = [observations_by_index[index] for index in range(len(frames))]
+
+    witness_result: WitnessExtraction | None = None
+    witness_cached = True
+    if witness is not None and witness.strip():
+        witness_key = CacheKey(
+            content_digest=_text_digest(witness),
+            role="witness",
+            extraction_version=extraction_version,
+        )
+        cached_witness = cache.get(witness_key)
+        if isinstance(cached_witness, WitnessExtraction):
+            raw_witness = cached_witness
+        else:
+            witness_cached = False
+            if witness_adapter is None:
+                raise HTTPException(status_code=503, detail=UNAVAILABLE_DETAIL)
+            try:
+                parsed_witness = await witness_adapter.parse(witness)
+                if not isinstance(parsed_witness, WitnessExtraction):
+                    parsed_witness = WitnessExtraction.model_validate(parsed_witness)
+            except Exception as exc:
+                logger.warning("Witness extraction failed: %s", exc)
+                raise HTTPException(status_code=503, detail=UNAVAILABLE_DETAIL) from exc
+            raw_witness = WitnessExtraction(
+                id=WITNESS_ID,
+                text=witness,
+                marking=parsed_witness.marking,
+                destination=parsed_witness.destination,
+            )
+            try:
+                cache.put(witness_key, raw_witness)
+            except OSError as exc:
+                logger.warning("Extraction cache write failed: %s", exc)
+        witness_result = _resolve_witness(raw_witness, witness, observations)
+
+    mode = "cached" if all_cached and (witness_result is None or witness_cached) else "live"
+    return ExtractionResponse(observations=observations, witness=witness_result, mode=mode)

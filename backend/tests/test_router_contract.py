@@ -19,19 +19,25 @@ def _multipart(manifest: object, file_count: int = 4):
     return files, data
 
 
-def test_openapi_exposes_extract_and_explain(client: TestClient) -> None:
+def test_openapi_exposes_all_three_routes(client: TestClient) -> None:
     schema = client.get("/openapi.json").json()
     assert "/api/extract" in schema["paths"]
+    assert "/api/solve" in schema["paths"]
     assert "/api/explain" in schema["paths"]
     assert "ExtractionResponse" in schema["components"]["schemas"]
     assert "ExplanationResponse" in schema["components"]["schemas"]
+    assert "SolveResponse" in schema["components"]["schemas"]
     extract_body = schema["paths"]["/api/extract"]["post"]["requestBody"]["content"]
     assert "multipart/form-data" in extract_body
     explain_body = schema["paths"]["/api/explain"]["post"]["requestBody"]["content"]["application/json"]
     assert explain_body["schema"]["$ref"].endswith("/ExplainRequest")
+    solve_body = schema["paths"]["/api/solve"]["post"]["requestBody"]["content"]["application/json"]
+    assert solve_body["schema"]["$ref"].endswith("/SolveRequest")
+    solve_response = schema["paths"]["/api/solve"]["post"]["responses"]["200"]["content"]["application/json"]
+    assert solve_response["schema"]["$ref"].endswith("/SolveResponse")
 
 
-def test_extract_stub_returns_501_for_valid_manifest(client: TestClient) -> None:
+def test_extract_returns_503_when_adapter_unavailable(client: TestClient) -> None:
     manifest = [
         {"id": "E01", "role": "desk"},
         {"id": "E02", "role": "desk"},
@@ -40,7 +46,8 @@ def test_extract_stub_returns_501_for_valid_manifest(client: TestClient) -> None
     ]
     files, data = _multipart(manifest)
     response = client.post("/api/extract", files=files, data=data)
-    assert response.status_code == 501
+    assert response.status_code == 503
+    assert "manual" in response.json()["detail"].lower()
 
 
 def test_extract_accepts_flash_roles_and_optional_witness(client: TestClient) -> None:
@@ -55,7 +62,7 @@ def test_extract_accepts_flash_roles_and_optional_witness(client: TestClient) ->
     files, data = _multipart(manifest, file_count=6)
     data["witness"] = "I think the stripes went north."
     response = client.post("/api/extract", files=files, data=data)
-    assert response.status_code == 501
+    assert response.status_code == 503
 
 
 @pytest.mark.parametrize(
@@ -96,10 +103,16 @@ def test_explain_schema_accepts_every_fixture_snapshot(fixture_path: Path) -> No
     ExplainRequest.model_validate(request)
 
 
-def test_explain_stub_returns_501_for_valid_snapshot(client: TestClient) -> None:
+def test_explain_returns_template_for_valid_snapshot(client: TestClient) -> None:
     request = json.loads((FIXTURES_DIR / "ambiguous.json").read_text())["request"]
     response = client.post("/api/explain", json=request)
-    assert response.status_code == 501
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["mode"] == "template"
+    assert payload["claims"]
+    for claim in payload["claims"]:
+        assert claim["text"]
+        assert claim["evidenceIds"]
 
 
 def test_explain_rejects_malformed_snapshot(client: TestClient) -> None:
