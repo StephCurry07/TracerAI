@@ -16,6 +16,37 @@ import type {
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' }
 
+/**
+ * Where the FastAPI process lives.
+ *
+ * Empty is the correct value for local development: the Vite dev server proxies
+ * `/api` to the backend, so a same-origin relative path is right and hard-coding
+ * a port would break the moment `TRACER_API_PORT` changes.
+ *
+ * Deployed, the two halves are separate sites and the browser needs an absolute
+ * URL, so `VITE_API_URL` is set at **build** time — Vite inlines it into the
+ * bundle, which means changing it later needs a rebuild, not a restart. Only the
+ * `VITE_` prefix reaches the browser, which is why the name is not `TRACER_*`:
+ * the credential variables stay on the server.
+ */
+function resolveBaseUrl(raw: string): string {
+  const value = raw.trim().replace(/\/+$/, '')
+  if (!value) return ''
+  // A hosting platform hands out a bare `host` (Render's `fromService.property:
+  // host`, for one), and a browser cannot use a URL with no scheme.
+  if (/^https?:\/\//i.test(value)) return value
+  return `https://${value}`
+}
+
+/** Absolute (deployed) or same-origin (dev) base URL, no trailing slash. */
+export const API_BASE_URL = resolveBaseUrl(import.meta.env.VITE_API_URL ?? '')
+
+/** Absolute (deployed) or same-origin (dev) URL for a backend path. */
+export function apiUrl(path: string): string {
+  const suffix = path.startsWith('/') ? path : `/${path}`
+  return `${API_BASE_URL}${suffix}`
+}
+
 export class ApiError extends Error {
   status: number
   fieldErrors: Record<string, string>
@@ -80,7 +111,7 @@ async function postJson<T>(
 ): Promise<T> {
   let response: Response
   try {
-    response = await fetch(path, {
+    response = await fetch(apiUrl(path), {
       method: 'POST',
       headers: JSON_HEADERS,
       body: JSON.stringify(payload),
@@ -90,7 +121,7 @@ async function postJson<T>(
     if (error instanceof DOMException && error.name === 'AbortError') throw error
     throw new ApiError({
       status: 0,
-      message: 'The backend is unreachable on localhost:8000.',
+      message: `The backend is unreachable at ${API_BASE_URL || 'localhost:8000'}.`,
       fieldErrors: {},
     })
   }
@@ -138,7 +169,7 @@ export async function extract(
 
   let response: Response
   try {
-    response = await fetch('/api/extract', {
+    response = await fetch(apiUrl('/api/extract'), {
       method: 'POST',
       body: form,
       signal,
@@ -147,7 +178,7 @@ export async function extract(
     if (error instanceof DOMException && error.name === 'AbortError') throw error
     throw new ApiError({
       status: 0,
-      message: 'The backend is unreachable on localhost:8000.',
+      message: `The backend is unreachable at ${API_BASE_URL || 'localhost:8000'}.`,
       fieldErrors: {},
     })
   }

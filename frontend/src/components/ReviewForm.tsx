@@ -5,6 +5,7 @@ import {
   type ReactNode,
 } from 'react'
 import type { Departure, Arrival } from '@/api/contracts'
+import { apiUrl } from '@/api/client'
 import {
   C,
   clone,
@@ -53,7 +54,7 @@ export function ReviewForm({
 
   useEffect(() => {
     let alive = true
-    fetch('/api/extract/provider')
+    fetch(apiUrl('/api/extract/provider'))
       .then((response) => (response.ok ? response.json() : null))
       .then((data) => {
         if (alive && data && typeof data.provider === 'string') setReader(data)

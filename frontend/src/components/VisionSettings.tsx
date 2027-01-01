@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 
+import { apiUrl } from '@/api/client'
+
 /** Shape of GET/POST/DELETE /api/extract/provider. Never carries the key. */
 type VisionStatus = {
   provider: string
@@ -57,7 +59,7 @@ export function VisionSettings() {
 
   useEffect(() => {
     let alive = true
-    fetch('/api/extract/provider')
+    fetch(apiUrl('/api/extract/provider'))
       .then((response) => (response.ok ? response.json() : null))
       .then((data) => {
         if (alive && data) apply(data as VisionStatus)
@@ -74,7 +76,7 @@ export function VisionSettings() {
     setBusy(true)
     setNote(null)
     try {
-      const response = await fetch('/api/extract/provider', {
+      const response = await fetch(apiUrl('/api/extract/provider'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -107,7 +109,7 @@ export function VisionSettings() {
     setBusy(true)
     setNote(null)
     try {
-      const response = await fetch('/api/extract/provider', { method: 'DELETE' })
+      const response = await fetch(apiUrl('/api/extract/provider'), { method: 'DELETE' })
       const body = await response.json().catch(() => null)
       if (response.ok && body) {
         apply(body as VisionStatus)
@@ -124,7 +126,7 @@ export function VisionSettings() {
     setBusy(true)
     setNote(null)
     try {
-      const response = await fetch('/api/extract/cache', { method: 'DELETE' })
+      const response = await fetch(apiUrl('/api/extract/cache'), { method: 'DELETE' })
       const body = await response.json().catch(() => null)
       setNote(
         response.ok && body

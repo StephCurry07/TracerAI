@@ -62,6 +62,34 @@ Notes that matter when a demo goes wrong:
 - `frontend/.env` (from `frontend/.env.example`) sets `TRACER_API_PORT`, the port
   the Vite proxy sends `/api` to. It must match the `--port` above.
 
+### Deploying the two halves separately
+
+Locally the halves share an origin, because Vite proxies `/api` and the browser
+never crosses an origin. Deployed, they are two sites, and two things have to be
+set or the app loads and then does nothing:
+
+| Where | Name | Value |
+|---|---|---|
+| frontend build | `VITE_API_URL` | absolute backend URL, e.g. `https://tracerai-api.fly.dev` |
+| backend | `TRACER_CORS_ORIGINS` | the frontend's origin, comma separated |
+
+- **Only `VITE_` reaches the browser.** Vite inlines `VITE_*` into the bundle and
+  drops every other prefix, which is why the backend address is `VITE_API_URL`
+  and not `TRACER_API_URL`: the `TRACER_*` names carry credentials and must never
+  be shipped as JavaScript. A host written the old way (`TRACER_API_URL`) is
+  simply not visible to the code.
+- **`VITE_API_URL` is baked in at build time.** `npm run build` fixes the value
+  into the bundle; changing it later needs a rebuild, not a restart. A deploy that
+  copies a prebuilt `frontend/dist` therefore needs that `dist` built with the
+  variable set — `VITE_API_URL=https://tracerai-api.fly.dev npm run build`.
+- An empty `VITE_API_URL` is correct for local work and produces relative paths.
+- A bare host is accepted and given an `https://` prefix, so a platform that
+  injects another service's hostname (Render's `property: host`) works as is.
+- `TRACER_CORS_ORIGINS` defaults to the two local dev origins and never to `*`.
+  `TRACER_FRONTEND_URL` is still honoured as the older single-host name. Startup
+  prints the list it will allow:
+  `cors: https://tracerai-frontend.fly.dev`.
+
 | Variable | Default | Purpose |
 |---|---|---|
 | `TRACER_VISION_PROVIDER` | unset → local classical extractor when no `TRACER_LLM_*` credentials are set | `classical`/`opencv`/`local` selects OpenCV geometry + RapidOCR; `openai`/`openai-compatible`/`compatible`/`groq`/`openrouter`/`mistral`/`ollama`/`vllm` selects the OpenAI-compatible adapter; `null`/`none`/`off` disables extraction (`503` on cache misses). Unknown/misconfigured providers fail closed with `503`. |
