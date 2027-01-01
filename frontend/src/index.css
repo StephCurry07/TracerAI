@@ -186,12 +186,19 @@ header {
   align-items: center;
   flex: none;
   line-height: 0;
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
 }
 .brand-logo {
   display: block;
   height: 24px;
   width: auto;
   user-select: none;
+  transition: opacity 0.18s ease;
+}
+.brand:hover .brand-logo {
+  opacity: 0.84;
 }
 .brand-logo-dark {
   display: none;

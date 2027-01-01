@@ -1122,7 +1122,12 @@ export default function App() {
       <div className="cursor-glow" ref={glowRef} aria-hidden="true" />
       <div className="w">
         <header>
-          <span className="brand" role="img" aria-label="TracerAI">
+          <a
+            className="brand"
+            href="/"
+            aria-label="TracerAI — start a new investigation"
+            title="Start a new investigation"
+          >
             <img
               className="brand-logo brand-logo-light"
               src="/tracer-logo-light.png"
@@ -1135,7 +1140,7 @@ export default function App() {
               alt=""
               draggable={false}
             />
-          </span>
+          </a>
           <span className="m" id="mode">
             <span className="live-dot" aria-hidden="true" />
             {modeLabel(base)}

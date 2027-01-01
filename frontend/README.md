@@ -28,7 +28,8 @@ From `frontend/`:
   (two desk departures, two loading arrivals, optional flash frames and
   volunteer statement) and three onboarding steps. Undo, Review stills and
   Reset stay disabled until evidence exists.
-- **Header:** TracerAI brand, pulsing live indicator with mode label
+- **Header:** TracerAI home logo (clicking returns to a fresh landing
+  investigation), pulsing live indicator with mode label
   (`Live workspace`, `Live extraction`, `Cached extraction`, `Manual entry`),
   Upload stills, Undo, Review stills, Reset and the system/light/dark theme
   switcher. There are no venue tabs.
