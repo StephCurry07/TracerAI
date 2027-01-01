@@ -7,7 +7,9 @@ services:
     plan: starter
     rootDir: backend
     buildCommand: pip install --upgrade pip && pip install -r requirements.txt
-    startCommand: python -m uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    # `python -m app` binds 0.0.0.0 on $PORT itself (see app/__main__.py).
+    # No flags, so a dashboard that rewrites this line cannot drop them.
+    startCommand: python -m app
     healthCheckPath: /docs
     envVars:
       - key: TRACER_VISION_PROVIDER

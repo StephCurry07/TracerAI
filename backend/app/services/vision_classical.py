@@ -76,12 +76,22 @@ def _cv2():
 
 
 def _build_ocr():
-    """Local OCR engine, or ``None`` when it is not installed."""
+    """Local OCR engine, or ``None`` when it cannot be used.
+
+    A container image can have the package and still lack the native library it
+    loads — ``onnxruntime`` wants ``libgomp``, which slim images leave out. That
+    is not a reason to fail the upload: without an engine the adapter still names
+    markings and leaves every text field null, which the ledger shows as "review
+    needed". The reason is printed once so the server log says why times are
+    missing instead of leaving it a mystery.
+    """
     try:
         from rapidocr_onnxruntime import RapidOCR
-    except ImportError:
+
+        return RapidOCR()
+    except Exception as error:  # noqa: BLE001 - any startup failure means "no OCR"
+        print(f"ocr: engine unavailable ({error}); times will need review")
         return None
-    return RapidOCR()
 
 
 def _looks_like_stripes(parts: Sequence[Mapping[str, float]]) -> bool:

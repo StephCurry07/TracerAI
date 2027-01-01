@@ -90,6 +90,29 @@ set or the app loads and then does nothing:
   prints the list it will allow:
   `cors: https://tracerai-frontend.fly.dev`.
 
+### How the server binds when it is deployed
+
+`uvicorn app.main:app` with no flags binds `127.0.0.1:8000`. A platform forwards
+traffic from outside the container, cannot reach loopback, and reports "no open
+ports detected" even though the app started fine. That is why the platform
+command is `python -m app` (see `app/__main__.py`), which binds **0.0.0.0** on
+`PORT`, then falls back to `TRACER_API_PORT`, then to `8080`, and prints the
+address it chose:
+
+```
+serving on http://0.0.0.0:10000
+```
+
+- `render.yaml` uses `startCommand: python -m app`, and `backend/Procfile` says
+  the same for a dashboard-created service.
+- Both Dockerfiles end in `CMD ["python", "-m", "app"]`, so the port a platform
+  injects is the port served, with no number to keep in sync.
+- Local development is unchanged: `uvicorn app.main:app --reload` on 8000.
+- A slim image can have `rapidocr-onnxruntime` but lack its native library
+  (`onnxruntime` wants `libgomp`). Startup then prints
+  `ocr: engine unavailable (...)` and extraction degrades to markings only —
+  timestamps become review tasks — instead of every upload answering 500.
+
 | Variable | Default | Purpose |
 |---|---|---|
 | `TRACER_VISION_PROVIDER` | unset → local classical extractor when no `TRACER_LLM_*` credentials are set | `classical`/`opencv`/`local` selects OpenCV geometry + RapidOCR; `openai`/`openai-compatible`/`compatible`/`groq`/`openrouter`/`mistral`/`ollama`/`vllm` selects the OpenAI-compatible adapter; `null`/`none`/`off` disables extraction (`503` on cache misses). Unknown/misconfigured providers fail closed with `503`. |
