@@ -33,12 +33,12 @@ services:
     scaling:
       minInstances: 1
       maxInstances: 2
+      targetCPUPercent: 70
 
   # Frontend (React + Vite static site)
   - type: web
     name: tracerai-frontend
     runtime: static
-    region: oregon
     plan: starter
     rootDir: frontend
     buildCommand: npm ci && npm run build
@@ -46,6 +46,7 @@ services:
     envVars:
       - key: TRACER_API_URL
         fromService:
+          type: web
           name: tracerai-api
           property: hostport
     autoDeployTrigger: commit
