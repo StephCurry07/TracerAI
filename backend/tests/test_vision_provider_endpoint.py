@@ -12,6 +12,8 @@ from collections.abc import Mapping, Sequence
 import pytest
 from fastapi.testclient import TestClient
 
+from app.cache.extraction_cache import FileExtractionCache
+from app.dependencies import get_extraction_cache
 from app.main import create_app
 from app.services.vision import (
     ExtractionUnavailable,
@@ -30,11 +32,17 @@ ENV_VARS = (
 
 
 @pytest.fixture()
-def client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
+def client(monkeypatch: pytest.MonkeyPatch, tmp_path) -> TestClient:
     for name in ENV_VARS:
         monkeypatch.delenv(name, raising=False)
+    monkeypatch.delenv("TRACER_CACHE_PURGE_ON_START", raising=False)
     clear_runtime()
-    yield TestClient(create_app())
+    app = create_app()
+    # Keep the real cache directory out of the test suite.
+    app.dependency_overrides[get_extraction_cache] = lambda: FileExtractionCache(
+        tmp_path / "cache"
+    )
+    yield TestClient(app)
     clear_runtime()
 
 
@@ -165,3 +173,41 @@ def test_the_fallback_stays_out_of_the_way_when_the_primary_answers() -> None:
     assert secondary.calls == 0
     assert status()["lastReader"] == "gemini"
     assert status()["lastFallbackReason"] is None
+
+
+# --------------------------------------------------------------------- cache
+
+
+def test_clearing_the_cache_reports_what_it_removed(client: TestClient, tmp_path) -> None:
+    directory = tmp_path / "cache"
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / f"{'a' * 64}.json").write_text("{}", encoding="utf-8")
+    (directory / "notes.json").write_text("keep me", encoding="utf-8")
+
+    response = client.delete("/api/extract/cache")
+
+    assert response.status_code == 200
+    assert response.json() == {"removed": 1}
+    # Only cache-shaped files are touched, even inside the configured directory.
+    assert (directory / "notes.json").exists()
+
+
+def test_startup_purge_runs_unless_it_is_switched_off(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    from app.main import purge_cache_on_start
+
+    directory = tmp_path / "cache"
+    directory.mkdir()
+    (directory / f"{'b' * 64}.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setenv("TRACER_CACHE_DIR", str(directory))
+    monkeypatch.delenv("TRACER_CACHE_PURGE_ON_START", raising=False)
+
+    purge_cache_on_start()
+    assert list(directory.iterdir()) == []
+
+    (directory / f"{'c' * 64}.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setenv("TRACER_CACHE_PURGE_ON_START", "0")
+
+    purge_cache_on_start()
+    assert len(list(directory.iterdir())) == 1

@@ -326,3 +326,24 @@ def configure_vision(settings: VisionSettingsIn) -> VisionStatus:
 def clear_vision() -> VisionStatus:
     clear_vision_runtime()
     return VisionStatus(**vision_status())
+
+
+class CachePurge(BaseModel):
+    removed: int
+
+
+@router.delete(
+    "/extract/cache",
+    response_model=CachePurge,
+    summary="Drop every stored extraction",
+    description=(
+        "A cached reading belongs to the reader that produced it, so switching "
+        "reader mid-session is the moment to clear it. The backend also clears "
+        "it at startup unless TRACER_CACHE_PURGE_ON_START=0."
+    ),
+)
+def clear_extraction_cache(
+    cache: Annotated[ExtractionCache, Depends(get_extraction_cache)],
+) -> CachePurge:
+    purge = getattr(cache, "purge", None)
+    return CachePurge(removed=purge() if callable(purge) else 0)

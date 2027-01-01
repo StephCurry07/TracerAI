@@ -48,6 +48,29 @@ def announce_vision() -> None:
     )
     print(f"vision: {provider} ({detail})")
 
+
+def purge_cache_on_start() -> None:
+    """Forget stored extractions at startup.
+
+    A cached reading is only valid for the reader that produced it, so a stale
+    cache is how a Gemini run ends up showing OpenCV's numbers. Set
+    ``TRACER_CACHE_PURGE_ON_START=0`` to keep the cache for offline replay.
+    """
+    if (os.getenv("TRACER_CACHE_PURGE_ON_START") or "1").strip().lower() in {
+        "0",
+        "false",
+        "no",
+        "off",
+    }:
+        print("cache: kept across restarts (TRACER_CACHE_PURGE_ON_START=0)")
+        return
+
+    from app.cache.extraction_cache import FileExtractionCache
+    from app.config import default_cache_dir
+
+    removed = FileExtractionCache(default_cache_dir()).purge()
+    print(f"cache: purged {removed} stored extraction(s) at startup")
+
 DESCRIPTION = """
 Local decision support for one question: does the evidence justify recalling a
 van, or is one more observation worth waiting for?
@@ -69,6 +92,7 @@ def create_app() -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         announce_vision()
+        purge_cache_on_start()
         yield
 
     application = FastAPI(

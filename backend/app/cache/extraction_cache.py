@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import tempfile
 from typing import Protocol
 
@@ -11,6 +12,10 @@ from pydantic import ValidationError
 from app.schemas.extraction import Observation, WitnessExtraction
 
 CacheValue = Observation | WitnessExtraction
+
+#: A stored extraction is always named after the sha256 of its key, so a purge
+#: can recognise its own files and leave anything else in the directory alone.
+_CACHE_FILE = re.compile(r"^[0-9a-f]{64}\.json$")
 
 
 @dataclass(frozen=True)
@@ -40,6 +45,21 @@ class FileExtractionCache:
         )
         digest = hashlib.sha256(material.encode("utf-8")).hexdigest()
         return self._directory / f"{digest}.json"
+
+    def purge(self) -> int:
+        """Delete every stored extraction and report how many files were removed."""
+        if not self._directory.exists():
+            return 0
+        removed = 0
+        for path in self._directory.glob("*.json"):
+            if not _CACHE_FILE.match(path.name):
+                continue
+            try:
+                path.unlink()
+                removed += 1
+            except OSError:
+                continue
+        return removed
 
     def get(self, key: CacheKey) -> CacheValue | None:
         path = self._path_for(key)

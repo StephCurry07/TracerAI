@@ -120,6 +120,24 @@ export function VisionSettings() {
     }
   }
 
+  const clearCache = async () => {
+    setBusy(true)
+    setNote(null)
+    try {
+      const response = await fetch('/api/extract/cache', { method: 'DELETE' })
+      const body = await response.json().catch(() => null)
+      setNote(
+        response.ok && body
+          ? `Cache cleared: ${body.removed} stored extraction(s) removed.`
+          : 'Backend unreachable; nothing changed.',
+      )
+    } catch {
+      setNote('Backend unreachable; nothing changed.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <details className="vision-reader">
       <summary>
@@ -212,7 +230,21 @@ export function VisionSettings() {
           <button type="button" className="tx" disabled={busy} onClick={() => void clear()}>
             Clear
           </button>
+          <button
+            type="button"
+            className="tx"
+            disabled={busy}
+            onClick={() => void clearCache()}
+          >
+            Clear cache
+          </button>
         </div>
+
+        <p className="m">
+          A cached reading belongs to the reader that produced it, so switch
+          reader and clear the cache together. The backend also clears it at
+          startup unless <code>TRACER_CACHE_PURGE_ON_START=0</code>.
+        </p>
 
         {status?.lastReader ? (
           <p className="m">
