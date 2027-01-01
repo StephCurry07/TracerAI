@@ -14,7 +14,9 @@ import type {
   ExplainResponse,
   Scenario,
 } from '@/api/contracts'
+import { LandingHero } from '@/components/LandingHero'
 import { ReviewForm } from '@/components/ReviewForm'
+import { SamplePicker } from '@/components/SamplePicker'
 import { UploadForm } from '@/components/UploadForm'
 import {
   C,
@@ -45,11 +47,13 @@ import {
   type Sim,
   type ViewState,
 } from '@/reference/model'
+import { sampleCase, type SampleScene } from '@/reference/samples'
 import { buildTimelineSvg, computeLayout } from '@/reference/timeline'
 import { Icon, Picture, Sticker, type IconName } from '@/reference/ui'
 
 type Sheet =
   | { type: 'upload' }
+  | { type: 'samples' }
   | { type: 'review'; focusId?: string; session: number }
 
 interface DragState {
@@ -107,6 +111,12 @@ export default function App() {
   const [history, setHistoryState] = useState<ViewState[]>([])
   const historyRef = useRef<ViewState[]>([])
   const [liveData, setLiveData] = useState<CaseData | null>(null)
+  // Where Reset returns to: a sample scene opens with its calibration and
+  // witness already applied, an upload opens with neither.
+  const [liveStart, setLiveStart] = useState<{ cal: CalMode; wit: boolean }>({
+    cal: 'none',
+    wit: false,
+  })
   const [sheet, setSheet] = useState<Sheet | null>(null)
   const [theme, setTheme] = useState<'system' | 'light' | 'dark'>(() => {
     try {
@@ -406,7 +416,8 @@ export default function App() {
     if (!current.base.extractionMode) return
     pushHistory(clone(current))
     const base = clone(liveData ?? current.base)
-    const next = createView(base)
+    const next = createView(base, { start: liveStart.cal })
+    next.wit = liveStart.wit && Boolean(base.witness)
     updateS(next)
     setShownBoth(next.o)
     setWhyOpen(false)
@@ -417,8 +428,27 @@ export default function App() {
     void run(next, true)
   }
 
+  const handleSample = (scene: SampleScene) => {
+    const caseData = sampleCase(scene)
+    setLiveData(clone(caseData))
+    setLiveStart({ cal: scene.start, wit: scene.witness })
+    const next = createView(caseData, { start: scene.start })
+    next.wit = scene.witness && Boolean(caseData.witness)
+    clearHistory()
+    updateS(next)
+    setShownBoth(next.o)
+    setWhyOpen(false)
+    setExplanation(null)
+    setSolveError(null)
+    setSolvePending(false)
+    setRBoth(null)
+    setSheet(null)
+    void run(next, false)
+  }
+
   const handleExtracted = (caseData: CaseData) => {
     setLiveData(clone(caseData))
+    setLiveStart({ cal: 'none', wit: false })
     const next = createView(caseData)
     clearHistory()
     updateS(next)
@@ -709,7 +739,7 @@ export default function App() {
     if (sheet) {
       if (!dialog.open) dialog.showModal()
       dialog.scrollTop = 0
-      if (sheet.type === 'upload' || !sheet.focusId) {
+      if (sheet.type !== 'review' || !sheet.focusId) {
         requestAnimationFrame(() => dialog.focus())
       }
     } else if (dialog.open) {
@@ -1157,6 +1187,14 @@ export default function App() {
           >
             Upload stills
           </button>
+          <button
+            type="button"
+            className="tx"
+            id="samples"
+            onClick={() => setSheet({ type: 'samples' })}
+          >
+            Scenarios
+          </button>
           <span className="sp" />
           <button
             type="button"
@@ -1366,7 +1404,7 @@ export default function App() {
         </section>
         ) : (
           <section id="top" className="landing-top">
-            <div>
+            <div className="landing-copy">
               <div aria-live="polite">
                 <div id="stat">
                   <Icon name="half" size={17} />
@@ -1377,8 +1415,8 @@ export default function App() {
               <div id="act">
                 <p>
                   Add two desk camera stills (A1, A2) and two loading camera
-                  stills (B1, B2). Local OCR reads times and sticker shapes;
-                  you confirm the inventory item mapping before solving.
+                  stills (B1, B2). Image extraction reads the timestamps and
+                  case markings; you confirm the inventory before solving.
                 </p>
                 <button
                   type="button"
@@ -1389,30 +1427,8 @@ export default function App() {
                 </button>
               </div>
             </div>
-            <div id="ev">
-              <fieldset style={{ border: 0, padding: 0 }}>
-                <legend>What you need</legend>
-                <div className="ev-static">
-                  <span className="need-dot" aria-hidden="true" />
-                  <span>2 desk departures</span>
-                  <span>A1 / A2</span>
-                </div>
-                <div className="ev-static">
-                  <span className="need-dot" aria-hidden="true" />
-                  <span>2 loading arrivals</span>
-                  <span>B1 / B2</span>
-                </div>
-                <div className="ev-static">
-                  <span className="need-dot" aria-hidden="true" />
-                  <span>Flash frames</span>
-                  <span>optional</span>
-                </div>
-                <div className="ev-static">
-                  <span className="need-dot" aria-hidden="true" />
-                  <span>Volunteer statement</span>
-                  <span>optional</span>
-                </div>
-              </fieldset>
+            <div className="landing-art">
+              <LandingHero paused={sheet != null} />
             </div>
           </section>
         )}
@@ -1901,8 +1917,8 @@ export default function App() {
               <span className="step-n">02</span>
               <h2>Confirm evidence</h2>
               <p>
-                Check the OCR times and sticker shapes, confirm each inventory
-                item and the target van.
+                Review the extracted timestamps and case markings, then confirm
+                each inventory item and the target van.
               </p>
             </div>
             <div>
@@ -1939,7 +1955,9 @@ export default function App() {
               <h2 id="drt">
                 {sheet.type === 'upload'
                   ? 'Upload stills'
-                  : 'Review live evidence'}
+                  : sheet.type === 'samples'
+                    ? 'Scenarios'
+                    : 'Review live evidence'}
               </h2>
               <button
                 type="button"
@@ -1955,6 +1973,8 @@ export default function App() {
                 onClose={() => setSheet(null)}
                 onExtracted={handleExtracted}
               />
+            ) : sheet.type === 'samples' ? (
+              <SamplePicker onPick={handleSample} />
             ) : (
               <ReviewForm
                 key={sheet.session}

@@ -2094,3 +2094,176 @@ dialog[open]::backdrop {
     padding-top: 26px;
   }
 }
+
+/* one-screen landing: everything fits the viewport on desktop, no scrolling */
+@media (min-width: 1001px) and (min-height: 600px) {
+  .app-shell.landing {
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .app-shell.landing > .w:not(.landing-bottom) {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .app-shell.landing .landing-top {
+    flex: 1 1 auto;
+    min-height: 0;
+    align-content: start;
+    align-items: center;
+    padding: clamp(28px, 7vh, 80px) 0 12px;
+  }
+  .app-shell.landing .landing-top h1 {
+    margin: 8px 0 10px;
+  }
+  .app-shell.landing > .landing-bottom {
+    flex: none;
+    margin-top: 0;
+    padding-top: 0;
+  }
+  .app-shell.landing .landing-steps {
+    padding: clamp(14px, 2.6vh, 28px) 0 clamp(12px, 2.2vh, 24px);
+  }
+  .app-shell.landing .landing-bottom footer {
+    padding: 10px 0 clamp(12px, 2.4vh, 24px);
+  }
+}
+
+/* ------------------------------------------------------------------ landing hero: copy left, illustration right */
+.app-shell.landing .landing-top {
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+  gap: clamp(32px, 5vw, 96px);
+  align-items: center;
+}
+.landing-copy #act {
+  max-width: 60ch;
+}
+.landing-art {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 0;
+}
+.hero {
+  position: relative;
+  height: clamp(260px, 58vh, 560px);
+  max-width: 100%;
+  aspect-ratio: 1;
+  /* the comp has empty margin on its right: nudge it to the content edge */
+  transform: translateX(7%);
+  animation: rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) 0.08s both;
+}
+.hero::before {
+  /* soft brand glow behind the isometric platform */
+  content: '';
+  position: absolute;
+  inset: 4%;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--i0) 18%, transparent),
+    color-mix(in srgb, var(--i0) 6%, transparent) 55%,
+    transparent
+  );
+  pointer-events: none;
+}
+.hero-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+.hero-stage svg {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+}
+@media (max-width: 1000px) {
+  .app-shell.landing .landing-top {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .landing-art {
+    order: -1;
+    justify-content: flex-start;
+  }
+  .hero {
+    height: clamp(180px, 30vh, 260px);
+  }
+}
+
+/* ------------------------------------------------------------------ landing actions + sample scenes */
+.sample-intro {
+  font-size: 14.5px;
+  margin-bottom: 14px;
+}
+.sample-list {
+  list-style: none;
+  padding: 0;
+  border-top: 1px solid var(--rule);
+}
+.sample-list li {
+  border-bottom: 1px solid var(--rule);
+}
+.sample-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 10px 6px;
+  transition: background-color 0.18s ease;
+}
+.sample-row:hover {
+  background: color-mix(in srgb, var(--hover) 80%, var(--i0) 6%);
+}
+.sample-row:focus-visible {
+  outline-offset: -2px;
+}
+.sample-thumb {
+  display: flex;
+  gap: 3px;
+}
+.sample-thumb img {
+  width: 52px;
+  height: 38px;
+  object-fit: cover;
+  display: block;
+  border: 1px solid var(--rule);
+}
+.sample-text {
+  display: grid;
+  gap: 2px;
+}
+.sample-title {
+  font-weight: 600;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.sample-n {
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  color: var(--mut);
+}
+.sample-story {
+  font-size: 13.5px;
+  color: var(--mut);
+  line-height: 1.35;
+}
+@media (max-width: 600px) {
+  .sample-thumb img + img {
+    display: none;
+  }
+}
+.sample-picker {
+  padding: 16px 28px 28px;
+}
+
+@media (max-height: 760px) {
+  .hero {
+    height: clamp(220px, 50vh, 440px);
+  }
+}

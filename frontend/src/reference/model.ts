@@ -14,7 +14,7 @@ import type {
 } from '@/api/contracts'
 
 export type CalMode = 'none' | 'blur' | 'exact'
-export type ExtractionMode = 'live' | 'cached' | 'manual'
+export type ExtractionMode = 'live' | 'cached' | 'manual' | 'sample'
 
 /**
  * The one fact we hold about the clocks before any calibration: the dock clock
@@ -753,6 +753,7 @@ export function caseManual(
 }
 
 export function modeLabel(base: CaseData): string {
+  if (base.extractionMode === 'sample') return 'Scenario'
   if (base.extractionMode === 'cached') return 'Cached extraction'
   if (base.extractionMode === 'manual') return 'Manual entry'
   if (base.extractionMode === 'live') return 'Live extraction'
@@ -761,5 +762,7 @@ export function modeLabel(base: CaseData): string {
 
 export function footerText(base: CaseData): string {
   if (!base.extractionMode) return 'Upload stills to start a live investigation.'
+  if (base.extractionMode === 'sample')
+    return 'Scenario from the test pack, solved live. Routes are possible reconstructions.'
   return 'Uploaded stills. Routes are possible reconstructions.'
 }

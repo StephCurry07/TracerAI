@@ -359,7 +359,9 @@ export function ReviewForm({
       <div className="review-meta-row">
         <span className="mode-badge">{modeLabel(base)}</span>
         <span className="m">
-          {base.extractionMode === 'cached'
+          {base.extractionMode === 'sample'
+            ? 'Reviewed scenario, loaded without an extraction run'
+            : base.extractionMode === 'cached'
             ? 'Replay from the extraction cache'
             : base.extractionMode === 'manual'
               ? 'Extraction skipped — fill from the stills'
