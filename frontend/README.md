@@ -27,6 +27,13 @@ Sample mode holds the fixture's expected response verbatim. It is labelled
 **Sample replay · backend not used**, and evidence edits are disabled there —
 recomputing needs the deterministic solver on the backend.
 
+## Visual system
+
+Light aurora theme with bundled Sora (display), Manrope (body) and JetBrains
+Mono (timestamps) fonts, a custom TracerAI route logo, translucent panel cards
+and subtle indigo/cyan radial background washes. Tokens live in
+`src/index.css` under Tailwind's `@theme` namespace.
+
 ## Two levels of detail
 
 The default screen is the **Answer** view: verdict sentence, target, one line of
@@ -54,16 +61,17 @@ controls. Both views read the same store, so the verdict can never disagree.
 | `src/components/ui/*` | Badge, button, panel primitives (shadcn-style, Tailwind only) |
 | `src/lib/*` | Time, SVG geometry, scenario grouping, verdict copy, next observation, required-field check, fallback explanation, animated number |
 
-## Status (checkpoint CP1)
+## Status
 
 Working: Answer and Workbench views, fixture switcher, venue switch, reset,
 verdict copy and scale line, evidence drawer with recorded and corrected dock
 times, SVG timeline with a draggable offset scrubber (preview only, no solve),
 route replay, feasible/rejected routes, assignment cards, scenario table with
 decoded `MIN`/`MAX`/`CALIBRATION` reasons, deterministic explanation template,
-keyboard-inspectable citations, reduced-motion fallbacks.
+keyboard-inspectable citations, reduced-motion fallbacks, light aurora theme,
+and the live solve/explain store plumbing with revision guards and abort
+handling.
 
-Not wired yet: `Upload stills` (needs `/api/extract`, CP3), evidence edits and
-calibration presets (need the live solver), the review sheet, and the shadcn
-dialog/sheet review flow. The build and dev server run offline; the backend is
-not required for the CP1 check.
+Not wired yet: `Upload stills` (needs `/api/extract` and the review sheet, CP3),
+evidence edits and calibration presets in live mode. The build and dev server
+run offline; the backend is not required for sample replay.

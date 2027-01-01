@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Eraser, Info, SlidersHorizontal } from 'lucide-react'
+import type { Travel } from '@/api/contracts'
 import { formatOffsetRange } from '@/lib/time'
 import { useInvestigation } from '@/state/investigation'
 import { Badge } from './ui/Badge'
@@ -25,23 +26,7 @@ export function WhatIfPanel() {
     (state) => state.setCalibrationIncluded,
   )
 
-  const [min, setMin] = useState(String(reviewed.travel.min))
-  const [max, setMax] = useState(String(reviewed.travel.max))
-
-  useEffect(() => {
-    setMin(String(reviewed.travel.min))
-    setMax(String(reviewed.travel.max))
-  }, [reviewed.travel.min, reviewed.travel.max])
-
   const readOnly = mode === 'sample'
-  const parsedMin = Number(min)
-  const parsedMax = Number(max)
-  const invalid =
-    !Number.isInteger(parsedMin) ||
-    !Number.isInteger(parsedMax) ||
-    parsedMin < 0 ||
-    parsedMin > parsedMax
-  const dirty = parsedMin !== reviewed.travel.min || parsedMax !== reviewed.travel.max
   const hasBaselineCalibration = baseline.calibration !== null
 
   return (
@@ -63,70 +48,14 @@ export function WhatIfPanel() {
       ) : null}
 
       <div className="space-y-3">
-        <div>
-          <p className="flex items-center gap-1.5 text-[11px] font-medium text-ink">
-            <SlidersHorizontal aria-hidden className="size-3" />
-            Travel bound (what-if)
-          </p>
-          <p className="mt-0.5 text-[10px] text-muted">
-            Inclusive seconds. A changed bound is an assumption, labelled as such
-            on the verdict.
-          </p>
-          <div className="mt-1.5 flex items-end gap-2">
-            <label className="text-[10px] text-muted">
-              min
-              <input
-                type="number"
-                min={0}
-                value={min}
-                disabled={readOnly}
-                onChange={(event) => setMin(event.target.value)}
-                className="tnum mt-0.5 block h-8 w-16 rounded-lg border border-line bg-canvas px-2 font-mono text-xs text-ink disabled:opacity-50"
-              />
-            </label>
-            <label className="text-[10px] text-muted">
-              max
-              <input
-                type="number"
-                min={0}
-                value={max}
-                disabled={readOnly}
-                onChange={(event) => setMax(event.target.value)}
-                className="tnum mt-0.5 block h-8 w-16 rounded-lg border border-line bg-canvas px-2 font-mono text-xs text-ink disabled:opacity-50"
-              />
-            </label>
-            <Button
-              size="sm"
-              disabled={readOnly || invalid || !dirty}
-              onClick={() =>
-                setTravelSimulation({
-                  id: reviewed.travel.id,
-                  min: parsedMin,
-                  max: parsedMax,
-                })
-              }
-            >
-              Apply
-            </Button>
-          </div>
-          {invalid ? (
-            <p className="mt-1 text-[10px] text-rejected">
-              Bounds must be whole seconds with 0 ≤ min ≤ max.
-            </p>
-          ) : null}
-          {edits.travel ? (
-            <Button
-              size="sm"
-              variant="ghost"
-              className="mt-1"
-              disabled={readOnly}
-              onClick={discardSimulation}
-            >
-              <Eraser aria-hidden className="size-3" />
-              Discard simulation
-            </Button>
-          ) : null}
-        </div>
+        <TravelBoundsEditor
+          key={`${reviewed.travel.min}:${reviewed.travel.max}`}
+          travel={reviewed.travel}
+          readOnly={readOnly}
+          active={edits.travel !== null}
+          onApply={setTravelSimulation}
+          onDiscard={discardSimulation}
+        />
 
         <div className="border-t border-line/50 pt-2.5">
           <p className="text-[11px] font-medium text-ink">Testimony</p>
@@ -198,5 +127,98 @@ export function WhatIfPanel() {
         </div>
       </div>
     </Panel>
+  )
+}
+
+function TravelBoundsEditor({
+  travel,
+  readOnly,
+  active,
+  onApply,
+  onDiscard,
+}: {
+  travel: Travel
+  readOnly: boolean
+  active: boolean
+  onApply: (travel: Travel) => void
+  onDiscard: () => void
+}) {
+  const [min, setMin] = useState(String(travel.min))
+  const [max, setMax] = useState(String(travel.max))
+
+  const parsedMin = Number(min)
+  const parsedMax = Number(max)
+  const invalid =
+    !Number.isInteger(parsedMin) ||
+    !Number.isInteger(parsedMax) ||
+    parsedMin < 0 ||
+    parsedMin > parsedMax
+  const dirty = parsedMin !== travel.min || parsedMax !== travel.max
+
+  return (
+    <div>
+      <p className="flex items-center gap-1.5 text-[11px] font-medium text-ink">
+        <SlidersHorizontal aria-hidden className="size-3" />
+        Travel bound (what-if)
+      </p>
+      <p className="mt-0.5 text-[10px] text-muted">
+        Inclusive seconds. A changed bound is an assumption, labelled as such
+        on the verdict.
+      </p>
+      <div className="mt-1.5 flex items-end gap-2">
+        <label className="text-[10px] text-muted">
+          min
+          <input
+            type="number"
+            min={0}
+            value={min}
+            disabled={readOnly}
+            onChange={(event) => setMin(event.target.value)}
+            className="tnum mt-0.5 block h-8 w-16 rounded-lg border border-line bg-canvas px-2 font-mono text-xs text-ink disabled:opacity-50"
+          />
+        </label>
+        <label className="text-[10px] text-muted">
+          max
+          <input
+            type="number"
+            min={0}
+            value={max}
+            disabled={readOnly}
+            onChange={(event) => setMax(event.target.value)}
+            className="tnum mt-0.5 block h-8 w-16 rounded-lg border border-line bg-canvas px-2 font-mono text-xs text-ink disabled:opacity-50"
+          />
+        </label>
+        <Button
+          size="sm"
+          disabled={readOnly || invalid || !dirty}
+          onClick={() =>
+            onApply({
+              id: travel.id,
+              min: parsedMin,
+              max: parsedMax,
+            })
+          }
+        >
+          Apply
+        </Button>
+      </div>
+      {invalid ? (
+        <p className="mt-1 text-[10px] text-rejected">
+          Bounds must be whole seconds with 0 ≤ min ≤ max.
+        </p>
+      ) : null}
+      {active ? (
+        <Button
+          size="sm"
+          variant="ghost"
+          className="mt-1"
+          disabled={readOnly}
+          onClick={onDiscard}
+        >
+          <Eraser aria-hidden className="size-3" />
+          Discard simulation
+        </Button>
+      ) : null}
+    </div>
   )
 }

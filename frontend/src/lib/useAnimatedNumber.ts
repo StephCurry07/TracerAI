@@ -13,14 +13,14 @@ export function useAnimatedNumber(
   { duration = 0.26, enabled = true }: { duration?: number; enabled?: boolean } = {},
 ): number {
   const reduce = useReducedMotion()
+  const shouldAnimate = enabled && !reduce
   const [value, setValue] = useState(target)
   const fromRef = useRef(target)
   const frameRef = useRef<number | null>(null)
 
   useEffect(() => {
-    if (!enabled || reduce) {
+    if (!shouldAnimate) {
       fromRef.current = target
-      setValue(target)
       return
     }
     const from = fromRef.current
@@ -38,7 +38,7 @@ export function useAnimatedNumber(
     return () => {
       if (frameRef.current !== null) cancelAnimationFrame(frameRef.current)
     }
-  }, [target, duration, enabled, reduce])
+  }, [target, duration, shouldAnimate])
 
-  return value
+  return shouldAnimate ? value : target
 }

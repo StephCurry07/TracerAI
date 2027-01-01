@@ -36,7 +36,7 @@ export function DecisionStrip() {
   return (
     <section
       aria-label="Decision"
-      className="rounded-xl border border-line/60 bg-panel px-5 py-4"
+      className="panel-card px-5 py-4"
     >
       <div className="flex flex-wrap items-start gap-x-8 gap-y-4">
         <div className="min-w-[19rem] flex-1">

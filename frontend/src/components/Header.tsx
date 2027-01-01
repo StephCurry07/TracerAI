@@ -1,6 +1,7 @@
 import { RotateCcw, Upload } from 'lucide-react'
 import { fixturesForVenue, type FixtureId, type VenueId } from '@/api/fixtures'
 import { useInvestigation, type ViewMode } from '@/state/investigation'
+import { LogoMark } from './Logo'
 import { Badge } from './ui/Badge'
 import { Button } from './ui/Button'
 
@@ -27,9 +28,17 @@ export function Header() {
   const samples = fixturesForVenue(venue)
 
   return (
-    <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line/60 px-6 py-2.5">
-      <span className="text-[16px] font-semibold tracking-tight text-ink">
-        TracerAI
+    <header className="sticky top-0 z-30 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line/60 bg-panel/70 px-6 py-2.5 backdrop-blur-xl">
+      <span className="flex items-center gap-2.5">
+        <LogoMark className="size-8 shrink-0" />
+        <span className="leading-none">
+          <span className="block font-display text-[17px] font-semibold tracking-tight text-ink">
+            TracerAI
+          </span>
+          <span className="mt-1 block text-[8px] font-semibold uppercase tracking-[0.18em] text-muted">
+            Van recall investigation
+          </span>
+        </span>
       </span>
 
       <div
@@ -109,7 +118,7 @@ export function Header() {
         <Button
           size="sm"
           disabled
-          title="Live extraction arrives with POST /api/extract (checkpoint CP3). Samples only for now."
+          title="Upload stills and the review sheet arrive with the CP3 live extraction flow. Samples only for now."
         >
           <Upload aria-hidden className="size-3.5" />
           Upload stills

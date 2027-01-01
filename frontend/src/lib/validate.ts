@@ -34,6 +34,13 @@ export function missingRequired(request: SolveRequest): MissingField[] {
         evidenceId: departure.id,
       })
     }
+    if (!departure.marking) {
+      missing.push({
+        field: `departures.${departure.id}.marking`,
+        message: `${departure.id}: confirm the visible sticker marking`,
+        evidenceId: departure.id,
+      })
+    }
     if (!departure.item) {
       missing.push({
         field: `departures.${departure.id}.item`,

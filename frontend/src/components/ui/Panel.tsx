@@ -23,10 +23,7 @@ export function Panel({
     <section
       id={id}
       tabIndex={id ? -1 : undefined}
-      className={cn(
-        'flex min-h-0 flex-col rounded-xl border border-line/60 bg-panel',
-        className,
-      )}
+      className={cn('panel-card flex min-h-0 flex-col', className)}
       aria-label={title}
     >
       <header className="flex items-start justify-between gap-3 border-b border-line/50 px-3.5 py-2.5">

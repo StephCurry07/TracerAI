@@ -31,7 +31,7 @@ export function AnswerCard({ onWhy }: { onWhy: () => void }) {
   return (
     <section
       aria-label="Decision"
-      className="rounded-xl border border-line/60 bg-panel px-6 py-5"
+      className="panel-card px-6 py-5"
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <StatusPill status={status} />

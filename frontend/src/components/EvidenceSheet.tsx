@@ -22,7 +22,7 @@ export function EvidenceSheet() {
       }}
     >
       <Dialog.Portal>
-        <Dialog.Overlay className="sheet-overlay fixed inset-0 z-40 bg-canvas/70" />
+        <Dialog.Overlay className="sheet-overlay fixed inset-0 z-40" />
         <Dialog.Content className="sheet-content fixed right-0 top-0 z-50 flex h-full w-[min(26rem,94vw)] flex-col border-l border-line bg-panel shadow-2xl focus:outline-none">
           <div className="flex items-center justify-between border-b border-line/60 px-3.5 py-2.5">
             <Dialog.Title className="text-[13px] font-semibold text-ink">

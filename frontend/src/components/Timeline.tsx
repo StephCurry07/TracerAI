@@ -152,7 +152,7 @@ export function Timeline() {
         <div className="overflow-x-auto px-3">
           <svg
             viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-            className="h-auto w-full min-w-[760px]"
+            className="h-auto w-full min-w-[640px]"
             role="img"
             aria-labelledby="timeline-title timeline-desc"
           >

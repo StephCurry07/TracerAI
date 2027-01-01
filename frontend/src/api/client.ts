@@ -123,7 +123,7 @@ export async function extract(
     JSON.stringify(uploads.map((upload) => upload.entry)),
   )
   if (witness && witness.text.trim().length > 0) {
-    form.append('witness_text', witness.text)
+    form.append('witness', witness.text)
     form.append('witness_id', witness.id)
   }
 

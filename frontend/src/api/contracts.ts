@@ -26,8 +26,8 @@ export interface Departure {
   id: string
   /** HH:MM:SS on the desk (reference) clock. */
   time: string
-  /** Visible sticker, or null when unreadable. Never invented. */
-  marking: string | null
+  /** Visible sticker; must be reviewed and confirmed, never invented. */
+  marking: string
   /** Inventory key resolved from the sticker. */
   item: string
 }
