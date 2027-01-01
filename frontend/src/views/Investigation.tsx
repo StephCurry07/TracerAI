@@ -1,18 +1,18 @@
-import { AnimatePresence, motion, useReducedMotion } from "motion/react"
+import { motion, useReducedMotion } from "motion/react"
 import { RotateCcw } from "lucide-react"
 
+import { AssignmentCards } from "@/components/AssignmentCards"
+import { DecisionStrip } from "@/components/DecisionStrip"
+import { EvidencePanel } from "@/components/EvidencePanel"
+import { FlowStrip } from "@/components/FlowStrip"
 import { LogoMark } from "@/components/Logo"
-import { PipelineNav } from "@/components/PipelineNav"
+import { ReasoningPanel } from "@/components/ReasoningPanel"
 import { SampleSwitcher } from "@/components/SampleSwitcher"
+import { ScenarioTable } from "@/components/ScenarioTable"
+import { Timeline } from "@/components/Timeline"
 import { Button } from "@/components/ui/button"
 import { STATUS_META, TONE_ACCENT } from "@/lib/decision"
-import { EASE_OUT } from "@/lib/motion"
 import { useInvestigation } from "@/state/investigation"
-import { EvidenceStage } from "@/views/stages/EvidenceStage"
-import { OverviewStage } from "@/views/stages/OverviewStage"
-import { ReasoningStage } from "@/views/stages/ReasoningStage"
-import { ScenariosStage } from "@/views/stages/ScenariosStage"
-import { TimelineStage } from "@/views/stages/TimelineStage"
 
 export function Investigation() {
   const venue = useInvestigation((state) => state.venue)
@@ -20,35 +20,11 @@ export function Investigation() {
   const snapshot = useInvestigation((state) => state.snapshot)
   const result = useInvestigation((state) => state.result)
   const inspectedOffset = useInvestigation((state) => state.inspectedOffset)
-  const activeStage = useInvestigation((state) => state.activeStage)
   const loadSample = useInvestigation((state) => state.loadSample)
   const resetVenue = useInvestigation((state) => state.resetVenue)
   const inspectOffset = useInvestigation((state) => state.inspectOffset)
-  const setStage = useInvestigation((state) => state.setStage)
   const reduceMotion = useReducedMotion()
   const tone = TONE_ACCENT[STATUS_META[result.status].tone]
-
-  const renderStage = () => {
-    switch (activeStage) {
-      case "overview":
-        return <OverviewStage snapshot={snapshot} result={result} sourceMode={sourceMode} onNavigate={setStage} />
-      case "evidence":
-        return <EvidenceStage snapshot={snapshot} />
-      case "timeline":
-        return (
-          <TimelineStage
-            snapshot={snapshot}
-            result={result}
-            inspectedOffset={inspectedOffset}
-            onInspectOffset={inspectOffset}
-          />
-        )
-      case "scenarios":
-        return <ScenariosStage snapshot={snapshot} result={result} />
-      case "reasoning":
-        return <ReasoningStage snapshot={snapshot} result={result} />
-    }
-  }
 
   return (
     <div className="relative min-h-screen overflow-x-hidden text-ink">
@@ -75,7 +51,7 @@ export function Investigation() {
       </div>
 
       <header className="sticky top-0 z-30 border-b border-slate-900/[0.06] bg-white/65 backdrop-blur-2xl">
-        <div className="mx-auto flex h-[72px] max-w-[1280px] items-center justify-between gap-3 px-5 sm:px-6 lg:px-8">
+        <div className="mx-auto flex h-[72px] max-w-[1360px] items-center justify-between gap-3 px-5 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3.5">
             <div className="relative">
               <div className="absolute -inset-1 rounded-2xl bg-gradient-to-br from-indigo-500/35 to-sky-400/35 blur-lg" />
@@ -106,20 +82,32 @@ export function Investigation() {
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto max-w-[1280px] space-y-5 px-5 py-6 sm:px-6 lg:px-8">
-        <PipelineNav activeStage={activeStage} onSelect={setStage} />
+      <main className="relative z-10 mx-auto max-w-[1360px] space-y-6 px-5 py-6 sm:px-6 lg:px-8">
+        <DecisionStrip snapshot={snapshot} result={result} sourceMode={sourceMode} />
 
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div
-            key={`${activeStage}-${venue}`}
-            initial={reduceMotion ? false : { opacity: 0, y: 14 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={reduceMotion ? undefined : { opacity: 0, y: -10 }}
-            transition={{ duration: reduceMotion ? 0 : 0.28, ease: EASE_OUT }}
-          >
-            {renderStage()}
-          </motion.div>
-        </AnimatePresence>
+        <FlowStrip snapshot={snapshot} result={result} />
+
+        <div className="grid gap-6 xl:grid-cols-[280px_minmax(0,1fr)_300px]">
+          <EvidencePanel snapshot={snapshot} />
+
+          <div className="min-w-0 space-y-6">
+            <div id="timeline" className="scroll-mt-24">
+              <Timeline
+                key={venue}
+                snapshot={snapshot}
+                result={result}
+                inspectedOffset={inspectedOffset}
+                onInspectOffset={inspectOffset}
+              />
+            </div>
+            <AssignmentCards snapshot={snapshot} result={result} inspectedOffset={inspectedOffset} />
+            <div id="scenarios" className="scroll-mt-24">
+              <ScenarioTable key={`table-${venue}`} result={result} />
+            </div>
+          </div>
+
+          <ReasoningPanel snapshot={snapshot} result={result} />
+        </div>
 
         <footer className="flex flex-wrap items-center justify-between gap-2 px-1 pb-4 pt-1 text-[11px] text-slate-400">
           <span>TracerAI · HackOrbit 04 · Problem 04</span>

@@ -51,8 +51,8 @@ export function AssignmentCards({ snapshot, result, inspectedOffset }: Assignmen
             Feasible assignments
           </h2>
           <p className="mt-0.5 text-xs text-slate-500">
-            Distinct delivery mappings across all surviving scenarios · {rejectedCount} rejected rows stay inspectable in
-            Scenarios
+            Distinct delivery mappings across all surviving scenarios · {rejectedCount} rejected rows stay inspectable
+            below
           </p>
         </div>
       </div>
@@ -63,16 +63,19 @@ export function AssignmentCards({ snapshot, result, inspectedOffset }: Assignmen
           No feasible assignment in this snapshot.
         </div>
       ) : (
-        <div className="grid gap-5 md:grid-cols-2">
+        <div className="panel-card grid overflow-hidden md:grid-cols-2">
           {assignments.map((assignment, index) => {
             const feasibleHere = assignment.offsets.includes(activeOffset)
             return (
               <motion.article
                 key={assignment.key}
-                initial={reduceMotion ? false : { opacity: 0, y: 12 }}
+                initial={reduceMotion ? false : { opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: reduceMotion ? 0 : 0.3, delay: reduceMotion ? 0 : 0.05 * index, ease: EASE_OUT }}
-                className="panel-card p-5"
+                className={cn(
+                  "p-5",
+                  index > 0 && "border-t border-slate-900/[0.06] md:border-t-0 md:border-l",
+                )}
               >
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5">
@@ -103,14 +106,10 @@ export function AssignmentCards({ snapshot, result, inspectedOffset }: Assignmen
                     return (
                       <div key={pair.departureId} className="flex items-center justify-between gap-3 py-2.5">
                         <div className="flex min-w-0 items-center gap-2 text-xs">
-                          <span className="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-500">
-                            {pair.departureId}
-                          </span>
+                          <span className="font-mono text-[10px] font-medium text-slate-400">{pair.departureId}</span>
                           <span className="font-semibold text-slate-900">{departure?.item ?? "—"}</span>
                           <span className="text-slate-300">→</span>
-                          <span className="rounded-md border border-indigo-200/80 bg-indigo-50 px-1.5 py-0.5 font-mono text-[10px] font-medium text-indigo-600">
-                            {pair.arrivalId}
-                          </span>
+                          <span className="font-mono text-[10px] font-medium text-indigo-600">{pair.arrivalId}</span>
                           <span className="font-semibold text-slate-900">{arrival?.destination ?? "—"} van</span>
                         </div>
                         <span
@@ -134,10 +133,8 @@ export function AssignmentCards({ snapshot, result, inspectedOffset }: Assignmen
                       <span
                         key={offset}
                         className={cn(
-                          "rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums",
-                          offset === activeOffset
-                            ? "border-indigo-300 bg-indigo-50 text-indigo-700"
-                            : "border-slate-200 bg-slate-50 text-slate-500",
+                          "font-mono text-[10px] font-medium tabular-nums",
+                          offset === activeOffset ? "font-semibold text-indigo-700" : "text-slate-500",
                         )}
                       >
                         +{offset} s

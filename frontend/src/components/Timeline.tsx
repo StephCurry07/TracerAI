@@ -5,12 +5,12 @@ import { EASE_OUT } from "@/lib/motion"
 import { formatSeconds, seconds } from "@/lib/timeline"
 import { cn } from "@/lib/utils"
 
-const VIEW_W = 900
-const VIEW_H = 270
-const PAD_L = 92
-const PAD_R = 52
-const DESK_Y = 98
-const DOCK_Y = 188
+const VIEW_W = 760
+const VIEW_H = 240
+const PAD_L = 76
+const PAD_R = 40
+const DESK_Y = 88
+const DOCK_Y = 172
 
 interface TimelineProps {
   snapshot: SolveRequest

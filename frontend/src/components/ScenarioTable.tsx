@@ -43,14 +43,14 @@ export function ScenarioTable({ result }: ScenarioTableProps) {
         </div>
       </div>
 
-      <div className="overflow-x-auto px-2 pb-3">
+      <div className="overflow-x-auto px-5 pb-4">
         <table className="w-full min-w-[560px] text-left text-sm">
           <thead>
             <tr className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-400">
-              <th className="px-3 py-2 font-bold">Offset</th>
-              <th className="px-3 py-2 font-bold">Assignment</th>
-              <th className="px-3 py-2 font-bold">Result</th>
-              <th className="px-3 py-2 font-bold">Witness</th>
+              <th className="py-2 pr-4 font-bold">Offset</th>
+              <th className="py-2 pr-4 font-bold">Assignment</th>
+              <th className="py-2 pr-4 font-bold">Result</th>
+              <th className="py-2 font-bold">Witness</th>
             </tr>
           </thead>
           <tbody>
@@ -87,48 +87,35 @@ function ScenarioRow({
       transition={{ duration: reduceMotion ? 0 : 0.25, delay: reduceMotion ? 0 : 0.04 * index, ease: EASE_OUT }}
       className={cn(
         "border-t border-slate-900/[0.05] transition-colors hover:bg-slate-900/[0.025]",
-        rejected && "bg-rose-50/40",
+        rejected && "bg-rose-50/30",
       )}
     >
-      <td className="px-3 py-2.5 align-middle">
-        <span className="inline-flex rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-xs font-medium text-slate-700 tabular-nums">
-          +{scenario.offset} s
-        </span>
+      <td className="py-3 pr-4 align-middle">
+        <span className="font-mono text-xs font-semibold text-slate-800 tabular-nums">+{scenario.offset} s</span>
       </td>
-      <td className="px-3 py-2.5 align-middle">
-        <div className="flex flex-wrap items-center gap-1.5">
+      <td className="py-3 pr-4 align-middle">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] tabular-nums">
           {scenario.legs.map((leg) => (
-            <span
-              key={leg.departureId}
-              className={cn(
-                "inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 font-mono text-[11px] tabular-nums",
-                rejected
-                  ? "border-slate-200/60 bg-slate-50/70 text-slate-400"
-                  : "border-slate-200/90 bg-white text-slate-600 shadow-sm shadow-slate-900/5",
-              )}
-            >
+            <span key={leg.departureId} className={rejected ? "text-slate-400" : "text-slate-600"}>
               {leg.departureId}
-              <span className="text-slate-300">→</span>
+              <span className="mx-1 text-slate-300">→</span>
               {leg.arrivalId}
-              <span className={cn("ml-0.5 font-semibold", rejected ? "text-slate-400" : "text-slate-900")}>
+              <span className={cn("ml-1 font-semibold", rejected ? "text-slate-400" : "text-slate-900")}>
                 {leg.seconds} s
               </span>
             </span>
           ))}
         </div>
       </td>
-      <td className="px-3 py-2.5 align-middle">
+      <td className="py-3 pr-4 align-middle">
         {rejected ? (
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-rose-600">
               <CircleX aria-hidden="true" className="size-3.5" />
               Rejected
             </span>
             {scenario.violations.map((violation) => (
-              <span
-                key={violation}
-                className="rounded-md border border-rose-200 bg-rose-50 px-1.5 py-0.5 font-mono text-[10px] font-medium text-rose-600"
-              >
+              <span key={violation} className="font-mono text-[10px] font-medium text-rose-600">
                 {decodeViolation(violation)}
               </span>
             ))}
@@ -140,7 +127,7 @@ function ScenarioRow({
           </span>
         )}
       </td>
-      <td className="px-3 py-2.5 align-middle text-xs">
+      <td className="py-3 align-middle text-xs">
         {scenario.witnessMatch === true ? (
           <span className="inline-flex items-center gap-1 font-semibold text-emerald-600">
             <Check aria-hidden="true" className="size-3.5" />
