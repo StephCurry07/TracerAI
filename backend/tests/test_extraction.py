@@ -5,11 +5,15 @@ from pathlib import Path
 
 import httpx
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 from app.adapters.llm_client import LLMUnavailable
-from app.adapters.vision import OpenAICompatibleVisionAdapter, SourceFrame
+from app.adapters.vision import (
+    OpenAICompatibleVisionAdapter,
+    ServiceVisionAdapter,
+    SourceFrame,
+)
 from app.adapters.witness import OpenAICompatibleWitnessAdapter
 from app.cache.extraction_cache import CacheKey, FileExtractionCache
 from app.config import LLMSettings, default_cache_dir
@@ -192,9 +196,16 @@ def test_llm_settings_and_cache_dir_from_environment(monkeypatch: pytest.MonkeyP
 def test_dependency_factories_follow_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("TRACER_LLM_API_KEY", raising=False)
     monkeypatch.delenv("TRACER_LLM_MODEL", raising=False)
-    assert get_vision_adapter() is None
+    monkeypatch.delenv("TRACER_VISION_PROVIDER", raising=False)
+    default_vision = get_vision_adapter()
+    assert isinstance(default_vision, ServiceVisionAdapter)
+    assert default_vision.name == "classical"
     assert get_witness_adapter() is None
     assert get_explanation_adapter() is None
+
+    monkeypatch.setenv("TRACER_VISION_PROVIDER", "null")
+    assert get_vision_adapter() is None
+    monkeypatch.delenv("TRACER_VISION_PROVIDER")
 
     monkeypatch.setenv("TRACER_LLM_API_KEY", "test-key")
     monkeypatch.setenv("TRACER_LLM_MODEL", "test-model")
@@ -203,6 +214,25 @@ def test_dependency_factories_follow_environment(monkeypatch: pytest.MonkeyPatch
     from app.explanation.llm_adapter import OpenAICompatibleExplanationAdapter
 
     assert isinstance(get_explanation_adapter(), OpenAICompatibleExplanationAdapter)
+
+
+def test_explicit_vision_provider_selection(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TRACER_VISION_PROVIDER", "classical")
+    classical = get_vision_adapter()
+    assert isinstance(classical, ServiceVisionAdapter)
+    assert classical.name == "classical"
+
+    monkeypatch.setenv("TRACER_VISION_PROVIDER", "openai")
+    monkeypatch.setenv("TRACER_VISION_API_KEY", "test-key")
+    compatible = get_vision_adapter()
+    assert isinstance(compatible, ServiceVisionAdapter)
+    assert compatible.name == "openai-compatible"
+
+    monkeypatch.setenv("TRACER_VISION_PROVIDER", "unknown-provider")
+    with pytest.raises(HTTPException) as error:
+        get_vision_adapter()
+    assert error.value.status_code == 503
+    assert "manual" in str(error.value.detail).lower()
 
 
 def test_vision_adapter_sends_image_and_normalizes_desk_frame() -> None:

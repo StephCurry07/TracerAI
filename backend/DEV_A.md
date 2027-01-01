@@ -13,14 +13,18 @@ nothing here imports those beyond registering B's two routers in `app/main.py`.
 | `app/main.py` | FastAPI app, registers the three routes, `/docs` | **done** |
 | `app/routers/solve.py` | `POST /api/solve` transport | **done** (501 only if the solver module is missing) |
 | `requirements.txt` | Shared backend manifest, pinned | **done** |
-| `app/solver.py` | Enumerate offsets and assignments, feasibility, assemble the result | **done** (merged into `dev-b`; accepts `SolveRequest` or mapping) |
-| `app/decision.py` | Status, `possibleItems`, `resolvingOffsets`, `items_for_offsets` | **done** (`items_for_offsets(snapshot, result, offsets)`) |
-| `tests/test_solve_contract.py` | The seven fixtures exact + edit semantics | **active and passing** |
+| `app/solver.py` | Enumerate offsets and assignments, feasibility, assemble the result | **done** |
+| `app/decision.py` | Status, `possibleItems`, `resolvingOffsets`, `items_for_offsets` | **done** |
+| `tests/test_solve_contract.py` | The seven fixtures exact + edit semantics | **done**, 21 cases |
 
-`pytest -q` from `backend/` runs A's contract suite together with B's
-extraction, explanation and router tests (182 tests at integration). The
-`items_for_offsets` test passes the reviewed snapshot because `SolveResult`
-alone does not carry the departure item/destination mapping.
+`app/main.py` also exposes `create_app()` so tests can build an isolated app while
+`app = create_app()` keeps the documented `app.main:app` entry point.
+
+`pytest -q` from `backend/` runs **218 tests, none skipped**: the seven fixtures
+byte-for-byte through `solve()` and again through `POST /api/solve`, the edit and
+shuffle semantics, the schema rules, Dev B's extraction/explanation suite, the
+classical and OpenAI-compatible vision tests, and end-to-end `/api/explain`
+coverage against the real solver.
 
 ## What the solver has to do (and nothing else)
 
@@ -71,6 +75,22 @@ alone does not carry the departure item/destination mapping.
 
 ## Environment
 
-`cd backend && python -m pip install -r requirements.txt`, then
-`python -m uvicorn app.main:app --reload --port 8000`. No secrets, no database,
-no network on the solve path. Provider credentials belong to B's adapters only.
+```bash
+cd backend
+python -m pip install -r requirements.txt
+python -m uvicorn app.main:app --reload --port 8000
+```
+
+No secrets, no database, no network on the solve path.
+
+**Ports.** 8000 is the documented default. If it is already taken, pick another
+port for uvicorn and start Vite against the same one — the proxy reads
+`TRACER_API_PORT`:
+
+```bash
+python -m uvicorn app.main:app --reload --port 8001
+cd ../frontend && TRACER_API_PORT=8001 npm run dev
+```
+
+`http://localhost:5173` with no backend still works: sample mode reads the seven
+fixtures directly, which is what keeps the CP1 demo alive.

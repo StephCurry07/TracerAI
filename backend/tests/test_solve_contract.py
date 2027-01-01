@@ -99,7 +99,7 @@ def test_a_range_settles_identity_only_when_one_item_survives() -> None:
     from app.decision import items_for_offsets
     from app.models import SolveRequest
 
-    snapshot = SolveRequest.model_validate(request_of("ambiguous"))
-    result = solve(request_of("ambiguous"))
-    assert items_for_offsets(snapshot, result, [5]) == {"mixer", "projector"}
-    assert items_for_offsets(snapshot, result, [6, 7]) == {"projector"}
+    request = SolveRequest.model_validate(request_of("ambiguous"))
+    result = solve(request)
+    assert items_for_offsets(request, result, [5]) == {"mixer", "projector"}
+    assert items_for_offsets(request, result, [6, 7]) == {"projector"}

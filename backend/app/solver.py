@@ -1,103 +1,131 @@
-from collections.abc import Mapping
+"""Deterministic solver (Dev A).
+
+A pure function: reviewed snapshot in, verdict out. No model, no network, no
+clock, no randomness, so a rehearsal and the demo night produce identical rows.
+
+The order of operations is part of the contract:
+
+1. offsets ascending, then arrival ids in lexical order against departures
+   sorted by id — candidate order has to survive a calibration change;
+2. one leg per departure, ``arrival.time - offset - departure.time`` in whole
+   seconds, rejected when it falls outside the inclusive travel window (exactly
+   ``min`` and exactly ``max`` are feasible);
+3. ``CALIBRATION`` first, then one ``MIN:``/``MAX:`` per failed leg in departure
+   order;
+4. testimony is annotated on every row, feasible or rejected, and never changes
+   feasibility.
+
+Rows are enumerated over the **base** clock. A narrowed calibration excludes a
+row; it does not delete it, which is what lets the screen say "clock exclusion"
+instead of "impossible walking speed".
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
 from itertools import permutations
 from typing import Any
 
-from app.decision import target_arrival_id, target_item_for_scenario
-from app.models import Leg, Scenario, SolveRequest, SolveResult, SolveStatus, seconds_of_day
+from app.decision import Inventory, decide
+from app.models import (
+    Arrival,
+    Departure,
+    Leg,
+    Scenario,
+    SolveRequest,
+    SolveResult,
+    Witness,
+    seconds_of_day,
+)
 
-__all__ = ["solve", "target_arrival_id", "target_item_for_scenario"]
+
+def _recognized_witness(request: SolveRequest) -> Witness | None:
+    """Testimony that actually names a known marking and a known destination.
+
+    Anything else stays unresolved (``witnessMatch: null``) while the original
+    sentence is shown verbatim. Testimony is soft evidence: it is never dropped
+    and never promoted into a constraint.
+    """
+    witness = request.witness
+    if witness is None or not witness.marking or not witness.destination:
+        return None
+    markings = {departure.marking for departure in request.departures}
+    destinations = {arrival.destination for arrival in request.arrivals}
+    if witness.marking not in markings or witness.destination not in destinations:
+        return None
+    return witness
+
+
+def _witness_match(
+    witness: Witness | None,
+    departures: Sequence[Departure],
+    arrivals: Mapping[str, Arrival],
+    order: Sequence[str],
+) -> bool | None:
+    if witness is None:
+        return None
+    return any(
+        departure.marking == witness.marking
+        and arrivals[arrival_id].destination == witness.destination
+        for departure, arrival_id in zip(departures, order, strict=True)
+    )
 
 
 def solve(snapshot: SolveRequest | Mapping[str, Any]) -> SolveResult:
-    if isinstance(snapshot, Mapping):
-        snapshot = SolveRequest.model_validate(snapshot)
+    """Solve one reviewed snapshot.
 
-    departures = sorted(snapshot.departures, key=lambda departure: departure.id)
-    departures_by_id = {departure.id: departure for departure in departures}
-    arrivals_by_id = {arrival.id: arrival for arrival in snapshot.arrivals}
-    arrival_ids = sorted(arrivals_by_id)
-
-    departure_seconds = {departure.id: seconds_of_day(departure.time) for departure in departures}
-    arrival_seconds = {arrival_id: seconds_of_day(arrival.time) for arrival_id, arrival in arrivals_by_id.items()}
-
-    offsets = list(snapshot.clock.offsets)
-    calibration_offsets = set(snapshot.calibration.offsets) if snapshot.calibration is not None else None
-
-    witness = snapshot.witness
-    witness_marking = witness.marking if witness is not None else None
-    witness_destination = witness.destination if witness is not None else None
-    witness_resolved = (
-        witness is not None
-        and witness_marking is not None
-        and witness_destination is not None
-        and any(departure.marking == witness_marking for departure in departures)
-        and any(arrival.destination == witness_destination for arrival in snapshot.arrivals)
+    Accepts a validated request or the raw wire dict, so the solve route and the
+    explanation route share one implementation.
+    """
+    request = (
+        snapshot
+        if isinstance(snapshot, SolveRequest)
+        else SolveRequest.model_validate(snapshot)
     )
 
+    departures = sorted(request.departures, key=lambda departure: departure.id)
+    arrivals = {arrival.id: arrival for arrival in request.arrivals}
+    arrival_ids = sorted(arrivals)
+
+    allowed_offsets = (
+        set(request.calibration.offsets) if request.calibration is not None else None
+    )
+    witness = _recognized_witness(request)
+    travel = request.travel
+
     scenarios: list[Scenario] = []
-    for offset in offsets:
-        calibration_excluded = calibration_offsets is not None and offset not in calibration_offsets
-        for arrival_order in permutations(arrival_ids):
-            legs: list[Leg] = []
-            for departure, arrival_id in zip(departures, arrival_order):
-                seconds = arrival_seconds[arrival_id] - offset - departure_seconds[departure.id]
-                legs.append(Leg(departureId=departure.id, arrivalId=arrival_id, seconds=seconds))
-
+    for offset in request.clock.offsets:
+        for order in permutations(arrival_ids):
             violations: list[str] = []
-            if calibration_excluded:
+            if allowed_offsets is not None and offset not in allowed_offsets:
                 violations.append("CALIBRATION")
-            for leg in legs:
-                if leg.seconds < snapshot.travel.min:
-                    violations.append(f"MIN:{leg.departureId}")
-                elif leg.seconds > snapshot.travel.max:
-                    violations.append(f"MAX:{leg.departureId}")
 
-            witness_match: bool | None = None
-            if witness_resolved:
-                witness_match = any(
-                    departures_by_id[leg.departureId].marking == witness_marking
-                    and arrivals_by_id[leg.arrivalId].destination == witness_destination
-                    for leg in legs
+            legs: list[Leg] = []
+            for departure, arrival_id in zip(departures, order, strict=True):
+                seconds = (
+                    seconds_of_day(arrivals[arrival_id].time)
+                    - offset
+                    - seconds_of_day(departure.time)
                 )
+                legs.append(
+                    Leg(
+                        departureId=departure.id,
+                        arrivalId=arrival_id,
+                        seconds=seconds,
+                    )
+                )
+                if seconds < travel.min:
+                    violations.append(f"MIN:{departure.id}")
+                elif seconds > travel.max:
+                    violations.append(f"MAX:{departure.id}")
 
             scenarios.append(
                 Scenario(
                     offset=offset,
                     legs=legs,
                     violations=violations,
-                    witnessMatch=witness_match,
+                    witnessMatch=_witness_match(witness, departures, arrivals, order),
                 )
             )
 
-    survivors = [scenario for scenario in scenarios if not scenario.violations]
-    feasible_by_offset: dict[int, list[Scenario]] = {}
-    for scenario in survivors:
-        feasible_by_offset.setdefault(scenario.offset, []).append(scenario)
-
-    possible_items = sorted({target_item_for_scenario(snapshot, scenario) for scenario in survivors})
-    assignments = {tuple(leg.arrivalId for leg in scenario.legs) for scenario in survivors}
-
-    resolving_offsets = [
-        offset
-        for offset in sorted(feasible_by_offset)
-        if len({target_item_for_scenario(snapshot, scenario) for scenario in feasible_by_offset[offset]}) == 1
-    ]
-
-    status: SolveStatus
-    if not survivors:
-        status = "INCONSISTENT"
-    elif len(possible_items) > 1:
-        status = "INCONCLUSIVE"
-    elif possible_items[0] == snapshot.target.requiredItem:
-        status = "VERIFIED"
-    else:
-        status = "MISROUTED"
-
-    return SolveResult(
-        status=status,
-        feasibleCount=len(survivors),
-        assignmentCount=len(assignments),
-        possibleItems=possible_items,
-        resolvingOffsets=resolving_offsets,
-        scenarios=scenarios,
-    )
+    return decide(scenarios, Inventory.from_request(request))

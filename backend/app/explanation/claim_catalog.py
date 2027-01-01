@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from typing import Any, Sequence
 
 from app.models import Arrival, Departure, Scenario, SolveRequest
-from app.decision import target_item_for_scenario
+from app.decision import Inventory, item_reaching_target
 from app.time_utils import format_time, parse_time
 
 
@@ -202,10 +202,16 @@ def _identity_claim(snapshot: SolveRequest, result: Any) -> AllowedClaim | None:
     feasible_offsets = _feasible_offsets(result)
     resolving_offsets = [offset for offset in result.resolvingOffsets if offset in feasible_offsets]
     non_resolving_offsets = [offset for offset in feasible_offsets if offset not in set(resolving_offsets)]
+    inventory = Inventory.from_request(snapshot)
     items_by_offset: dict[int, list[str]] = {}
     for offset in feasible_offsets:
         items_by_offset[offset] = sorted(
-            {target_item_for_scenario(snapshot, scenario) for scenario in feasible if scenario.offset == offset}
+            {
+                item
+                for scenario in feasible
+                if scenario.offset == offset
+                if (item := item_reaching_target(scenario, inventory)) is not None
+            }
         )
 
     if not resolving_offsets:

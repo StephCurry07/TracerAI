@@ -11,7 +11,7 @@ From `frontend/`:
 | Command | Purpose |
 |---|---|
 | `npm install` | Install dependencies (lockfile is committed) |
-| `npm run dev` | Vite UI on <http://localhost:5173> with `/api` proxied to port 8000 |
+| `npm run dev` | Vite UI on <http://localhost:5173> with `/api` proxied to port 8000 (`TRACER_API_PORT=8001 npm run dev` overrides) |
 | `npm run build` | Type check (`tsc -b`) then production build |
 | `npm run preview` | Serve the production build |
 | `npm run lint` | oxlint |
@@ -75,7 +75,10 @@ and live solve/explain store plumbing with revision guards and abort handling.
 Live flow is wired end to end:
 
 - **Upload stills** assigns stable IDs and roles, calls `/api/extract`, and
-  opens the review sheet with source thumbnails. A `503` extraction failure
+  opens the review sheet with source thumbnails. The backend's default local
+  extractor reads `data/Scene-*` stills with OpenCV geometry + RapidOCR, so the
+  live demo needs no model key; the first OCR request can take a few seconds. A
+  `503` extraction failure (provider disabled/misconfigured or unreadable image)
   offers manual entry instead of fabricating values.
 - **Review live evidence** edits desk/dock observations, inventory mapping,
   target, travel bounds, base clock, calibration (none/blurred/exact flash) and

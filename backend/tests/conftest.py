@@ -24,7 +24,8 @@ from app.dependencies import (
 )
 from app.main import create_app
 
-FIXTURES_DIR = Path(__file__).resolve().parents[2] / "fixtures"
+ROOT = Path(__file__).resolve().parents[2]
+FIXTURES_DIR = ROOT / "fixtures"
 
 FIXTURE_NAMES = (
     "ambiguous",

@@ -1,9 +1,11 @@
 # Dev B · extraction and explanation seam
 
-Handoff notes for the B-owned half of the backend, merged onto Dev A's shared
-contract (`app/models.py`, `app/main.py`, `app/routers/solve.py`,
-`requirements.txt`). Dev A owns the shared wire models and solver boundary;
-Dev B owns extraction, explanation, adapters, cache, validator and the frontend.
+Handoff notes for the B-owned half of the backend, merged onto Dev A's official
+shared contract (`app/models.py`, `app/main.py`, `app/routers/solve.py`,
+`app/solver.py`, `app/decision.py`, `requirements.txt`) at `origin/dev-a-tracer`
+`ea50da5`. Dev A owns the shared wire models, solver boundary and decision
+layer; Dev B owns extraction, explanation, adapters, cache, validator and the
+frontend.
 
 ## Files owned here
 
@@ -13,68 +15,78 @@ Dev B owns extraction, explanation, adapters, cache, validator and the frontend.
 | `app/routers/explain.py` | `POST /api/explain`: typed `ExplainRequest`, recomputes via solver, claims, validated or template |
 | `app/schemas/extraction.py` | Extract manifest/observation/witness/response payloads |
 | `app/schemas/explanation.py` | `ExplainRequest(SolveRequest)` + `mode` + `claims[{text, evidenceIds}]` |
-| `app/adapters/vision.py` | OpenAI-compatible vision adapter + `normalize_observation` anti-hallucination boundary |
-| `app/adapters/witness.py` | Deterministic offline witness parser (`parse_witness_text`) plus adapter protocol |
-| `app/adapters/llm_client.py` | Shared OpenAI-compatible chat-completions HTTP client |
-| `app/cache/extraction_cache.py` | File cache keyed by content digest + role + extraction version |
-| `app/explanation/claim_catalog.py` | Claim catalog generated from a snapshot + solve result |
-| `app/explanation/templates.py` | Deterministic template explanation, all five statuses |
+| `app/adapters/vision.py` | App-level async `VisionAdapter` protocol, `ServiceVisionAdapter` bridge for Dev A's sync providers, normalization boundary and combined `TRACER_LLM_*` OpenAI adapter |
+| `app/services/vision.py` | Dev A's provider layer: `UploadedFrame`, sync `VisionAdapter`, `NullVisionAdapter`, `build_vision_adapter`, `normalize_record` |
+| `app/services/vision_classical.py` | Dev A's no-model extractor: OpenCV sticker geometry + local RapidOCR clock/destination |
+| `app/services/vision_openai.py` | Dev A's OpenAI-compatible vision adapter: one still per request, data URL, JSON mode, 503-friendly failures |
+| `app/adapters/witness.py` | Deterministic offline witness parser (`parse_witness_text`) plus optional model adapter protocol |
+| `app/adapters/llm_client.py` | Shared OpenAI-compatible chat-completions HTTP client for the combined `TRACER_LLM_*` adapters |
+| `app/cache/extraction_cache.py` | File cache keyed by content digest + role + extraction version, plus witness-text refinements |
+| `app/explanation/claim_catalog.py` | Claim catalog generated from a snapshot + solve result using Dev A's `Inventory` / `item_reaching_target` |
+| `app/explanation/templates.py` | Deterministic template explanation across verdicts |
 | `app/explanation/validator.py` | Claim/evidence/number validation → template fallback |
 | `app/explanation/llm_adapter.py` | Model seam for selecting/ordering catalog claims |
-| `app/config.py` | Environment parsing, adapter selection, `EXTRACTION_VERSION` |
-| `app/dependencies.py` | FastAPI dependency providers (overridable in tests) |
-| `app/time_utils.py` | Time parsing/formatting helpers for explanations |
+| `app/config.py` | Combined `TRACER_LLM_*` settings, cache directory, `EXTRACTION_VERSION` |
+| `app/dependencies.py` | FastAPI dependency providers (overridable in tests), including `TRACER_VISION_PROVIDER` selection |
+| `app/time_utils.py` | Time parsing/formatting helpers for explanations and adapters |
 
-`app/solver.py` and `app/decision.py` live on Dev A's seam; the merged solver
-accepts a `SolveRequest` (or a mapping validated through it) and returns
+`app/solver.py` and `app/decision.py` are Dev A's official implementations from
+`ea50da5`; the solver accepts a `SolveRequest` or mapping and returns
 `SolveResult` byte-identical to the fixtures. `decision.items_for_offsets`
-takes the reviewed snapshot, the solve result and a set of offsets because the
-result alone does not carry the departure item/destination mapping.
+takes `(request, result, offsets)`.
 
-## Environment variables (backend only, never in the browser)
+## Extraction paths and environment variables
+
+All provider credentials stay on the backend; never commit `.env` files, keys or
+`.claude/settings.json`.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `TRACER_LLM_API_KEY` | unset | Bearer token for the OpenAI-compatible provider; unset disables live adapters |
-| `TRACER_LLM_MODEL` | unset | Multimodal chat model used for vision extraction, explanation selection and optional witness refinement |
-| `TRACER_LLM_BASE_URL` | `https://api.openai.com/v1` | OpenAI-compatible base URL; requests go to `<base_url>/chat/completions` |
-| `TRACER_CACHE_DIR` | `backend/uploads/extraction-cache` | File extraction cache directory (Git-ignored) |
+| `TRACER_VISION_PROVIDER` | unset → local classical extractor when no `TRACER_LLM_*` credentials are set | `classical`/`opencv`/`local` selects OpenCV geometry + RapidOCR; `openai`/`openai-compatible`/`compatible`/`groq`/`openrouter`/`mistral`/`ollama`/`vllm` selects the OpenAI-compatible adapter; `null`/`none`/`off` disables extraction (`503` on cache misses). Unknown/misconfigured providers fail closed with `503`. |
+| `TRACER_VISION_MODEL` | `gpt-4o-mini` | Multimodal model id for the OpenAI-compatible vision provider. |
+| `TRACER_VISION_API_KEY` | — | Credential for the OpenAI-compatible vision provider; required for remote endpoints, optional for loopback endpoints. |
+| `TRACER_VISION_BASE_URL` | `https://api.openai.com/v1` | Base URL for the OpenAI-compatible vision provider. |
+| `TRACER_VISION_JSON_MODE` | `1` | Set `0` for providers that reject `response_format`. |
+| `TRACER_LLM_API_KEY` | — | Bearer token for the combined adapters; also enables vision when `TRACER_VISION_PROVIDER` is unset, witness refinement, and explanation claim selection. |
+| `TRACER_LLM_MODEL` | — | Multimodal model id for the combined adapters. |
+| `TRACER_LLM_BASE_URL` | `https://api.openai.com/v1` | Base URL for the combined adapters. |
+| `TRACER_CACHE_DIR` | `backend/uploads/extraction-cache` | File extraction cache directory (Git-ignored). |
 
-Both `TRACER_LLM_API_KEY` and `TRACER_LLM_MODEL` are required for live model
-calls. Without them, witness parsing still works deterministically from the
-extracted vocabulary, `/api/explain` returns the complete template, and
-`/api/extract` returns `503` on cache misses so the UI can offer manual entry.
-Keep credentials in local environment variables; never commit `.env` files,
-keys or `.claude/settings.json`.
+Precedence for extraction: explicit `TRACER_VISION_PROVIDER` overrides
+`TRACER_LLM_*`, which overrides the default local classical extractor.
+Explanation claim selection and optional witness refinement use
+`TRACER_LLM_API_KEY` + `TRACER_LLM_MODEL`; without them explanations use the
+deterministic template and witness parsing still works offline.
 
-## Contract facts confirmed against the seven fixtures
-
-1. `scenarios` contains **every enumerated row**, feasible and rejected. Filter
-   on `violations == []`; never on array position. `ambiguous` returns 6 rows
-   for 3 offsets × 2 assignments while `feasibleCount` is 4.
-2. `witnessMatch` is computed independently of feasibility: it is `true` on
-   rejected rows too, and `null` when there is no testimony (`venue2`).
-3. Violation order is `CALIBRATION` first, then `MIN`/`MAX` per failed leg in
-   departure order — `exact` offset +6 has `["CALIBRATION", "MIN:E02"]`.
-4. A `CALIBRATION`-only row can have perfectly legal leg seconds (`five` at +6 s
-   is 7 s and 6 s inside a 4–11 s window). The UI must call it a clock exclusion,
-   never an impossible walking speed.
-5. `resolvingOffsets` is where the survivors agree among themselves: `blurred`
-   returns `[6, 7]` although each offset has exactly one survivor.
-6. `assignmentCount` counts distinct feasible mappings only: `blurred` 2/1,
-   `five` 2/2, `inconsistent` 0/0.
-7. Legs are listed in departure-ID order, and legs of exactly `min` or `max` are
-   feasible (`ambiguous` at +5 s uses the 4 s and 11 s boundaries).
-8. Dock `marking` is `null` in all seven fixtures, including `venue2` with its
-   own markings — the null rule is the contract, not a venue accident.
-9. Unknown witness references are not a 422: the witness stays intact and
-   `witnessMatch` is `null`. Unknown target/arrival references are 422.
-10. Clock offsets are sorted on the way in; duplicate offsets and duplicate
-    evidence IDs are 422.
+- **Classical (no-model) path**: OpenCV contour geometry names the sticker
+  (circle/stripes/triangle/square/star) and RapidOCR reads the burned-in clock
+  and destination. No key, no network; the first request loads the OCR engine.
+  All three `data/Scene-*` scenes extract and solve to their documented verdicts
+  in `tests/test_vision_classical.py`.
+- **OpenAI-compatible path**: one still per request to
+  `<base_url>/chat/completions`, base64 data URL, `temperature: 0`, optional
+  JSON mode. Provider errors, unreachable hosts, missing remote keys and
+  non-JSON answers become `503`/manual entry, never a guessed observation.
+- **Normalization boundary**: dock markings are always `null`, desk destinations
+  are dropped, flash records carry only time, labels are lowercased, clocks are
+  normalized to `HH:MM:SS`, and missing required fields become `null` with
+  `needsReview: true`.
+- **Cache**: file cache keyed by SHA-256 content digest + role +
+  `EXTRACTION_VERSION` (`v1`), plus witness refinements keyed by text digest.
+  Cache hits replay offline and are labelled `cached`; cache entries are
+  re-bound to the current manifest ID/role and re-normalized.
+- **Witness**: deterministic offline parser against extracted markings and
+  destinations (case/plural-tolerant whole-word matching; refuses to guess on
+  zero or multiple matches). Unresolved references stay `null` and the sentence
+  is preserved verbatim. Optional model refinement only runs when a reference is
+  unresolved and is canonicalized against the extracted vocabulary.
 
 ## Checks
 
-From `backend/`: `python -m pytest -q` — 182 tests covering A's contract and
-solver acceptance suite, extraction/offline witness parsing, cache, adapters,
-explanation claims/validator/templates, router/OpenAPI parity and schema
-parity. Frontend checks live in `frontend/`.
+From `backend/`: `python -m pytest -q` — **218 tests, none skipped**, covering
+Dev A's solver/decision/schema/app contract, extraction/cache/offline witness
+parsing, the local classical extractor across all three scenes, the
+OpenAI-compatible vision adapter request/parsing/failure contract, explanation
+claims/validator/templates/fallback, router/OpenAPI parity and schema parity.
+Frontend checks (`npm run lint`, `npm run build`) and browser verification live
+in `frontend/`.

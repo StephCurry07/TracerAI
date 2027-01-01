@@ -18,10 +18,11 @@ export default defineConfig({
     fs: {
       allow: [fileURLToPath(new URL('..', import.meta.url))],
     },
-    // Relative /api requests go to the local FastAPI backend.
+    // Relative /api requests go to the local FastAPI backend. Override the
+    // backend port with TRACER_API_PORT when 8000 is already taken.
     proxy: {
       '/api': {
-        target: 'http://127.0.0.1:8000',
+        target: `http://127.0.0.1:${process.env.TRACER_API_PORT || '8000'}`,
         changeOrigin: false,
       },
     },

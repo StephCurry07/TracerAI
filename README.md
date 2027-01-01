@@ -9,7 +9,7 @@ Read [PRD.md](PRD.md) for the product journey, [TECHNICAL_ARCHITECTURE.md](TECHN
 | Path | Purpose |
 |---|---|
 | `backend/` | FastAPI service: contract models, deterministic solver, extraction adapters and cache, grounded explanations, pytest suite |
-| `frontend/` | React + TypeScript + Vite investigation workspace (light aurora theme, Answer + Workbench views) with a `/api` proxy to port 8000 |
+| `frontend/` | React + TypeScript + Vite investigation workspace (light aurora theme, Answer + Workbench views) with a `/api` proxy to port 8000 (`TRACER_API_PORT` overrides) |
 | `fixtures/` | Seven shared request/response cases used by tests and sample replay |
 | `data/` | Synthetic camera test scenes (`Scene-1`..`Scene-3`, A1/A2 desk and B1/B2 dock stills) for live extraction demos |
 | `*.md` | Product, architecture, frontend and contributor documentation |
@@ -18,7 +18,7 @@ Read [PRD.md](PRD.md) for the product journey, [TECHNICAL_ARCHITECTURE.md](TECHN
 
 - Python 3.13 (3.12+ should work)
 - Node.js 20+ and npm
-- Optional: an OpenAI-compatible multimodal chat completions endpoint for live extraction and validated explanations. The demo works without one using sample fixtures, cached extractions and deterministic template explanations.
+- Optional: an OpenAI-compatible multimodal chat completions endpoint for model extraction and validated explanations. No key is required for the default local extraction path on the synthetic stills (OpenCV geometry + RapidOCR); sample fixtures, cached extractions and deterministic template explanations also work offline.
 
 ## Backend setup
 
@@ -43,6 +43,8 @@ Run the API:
 .venv/bin/python -m uvicorn app.main:app --reload --port 8000
 ```
 
+With no provider environment variables, `/api/extract` uses the local no-model extractor (OpenCV sticker geometry + RapidOCR text) and works on `data/Scene-*` without a key or network. The first extraction loads the local OCR engine and can take a few seconds. Set `TRACER_VISION_PROVIDER=null` to disable extraction and exercise the 503/manual-entry path, or `TRACER_VISION_PROVIDER=classical` to select it explicitly.
+
 - API docs: http://127.0.0.1:8000/docs
 - OpenAPI schema: http://127.0.0.1:8000/openapi.json
 - Routes: `POST /api/extract`, `POST /api/solve`, `POST /api/explain`
@@ -57,14 +59,19 @@ Run backend tests:
 
 All model credentials stay on the backend. Never commit `.env` files or keys; `.env` and `.env.*` are ignored.
 
-| Variable | Required | Purpose |
+| Variable | Default | Purpose |
 |---|---|---|
-| `TRACER_LLM_API_KEY` | For live model calls | Bearer token for the OpenAI-compatible provider. If missing, `/api/extract` returns `503` on cache misses for image observations, `/api/explain` uses template mode, and witness parsing still works offline from the extracted vocabulary. |
-| `TRACER_LLM_MODEL` | For live model calls | Multimodal chat model name used for vision extraction, explanation claim selection and optional witness refinement. |
-| `TRACER_LLM_BASE_URL` | No | Base URL of an OpenAI-compatible API. Defaults to `https://api.openai.com/v1`. Requests go to `<base_url>/chat/completions`. |
-| `TRACER_CACHE_DIR` | No | Directory for the file extraction cache. Defaults to `backend/uploads/extraction-cache` (ignored by Git). |
+| `TRACER_VISION_PROVIDER` | unset → local classical extractor when no `TRACER_LLM_*` credentials are set | `classical`/`opencv`/`local` uses OpenCV geometry + RapidOCR; `openai`/`openai-compatible`/`compatible`/`groq`/`openrouter`/`mistral`/`ollama`/`vllm` uses the OpenAI-compatible vision adapter; `null`/`none`/`off` disables extraction and returns `503` for cache misses. Unknown/misconfigured providers fail closed with `503`. |
+| `TRACER_VISION_MODEL` | `gpt-4o-mini` | Multimodal model id when an OpenAI-compatible vision provider is selected. |
+| `TRACER_VISION_API_KEY` | — | Provider credential for the OpenAI-compatible vision adapter. Required for remote endpoints; optional for loopback endpoints such as Ollama/vLLM. |
+| `TRACER_VISION_BASE_URL` | `https://api.openai.com/v1` | Base URL for the OpenAI-compatible vision adapter. Requests go to `<base_url>/chat/completions`. |
+| `TRACER_VISION_JSON_MODE` | `1` | Set `0` for providers that reject `response_format`. |
+| `TRACER_LLM_API_KEY` | — | Bearer token for our combined OpenAI-compatible adapters. Also enables vision extraction when `TRACER_VISION_PROVIDER` is unset, witness refinement when offline parsing leaves a reference unresolved, and explanation claim selection. |
+| `TRACER_LLM_MODEL` | — | Multimodal model id for the combined `TRACER_LLM_*` adapters. |
+| `TRACER_LLM_BASE_URL` | `https://api.openai.com/v1` | Base URL for the combined `TRACER_LLM_*` adapters. |
+| `TRACER_CACHE_DIR` | `backend/uploads/extraction-cache` | Directory for the file extraction cache (ignored by Git). |
 
-Both `TRACER_LLM_API_KEY` and `TRACER_LLM_MODEL` must be set to enable live adapters. Provider-specific HTTP code lives only under `backend/app/adapters/` and `backend/app/explanation/llm_adapter.py`.
+Precedence for extraction: `TRACER_VISION_PROVIDER` (when set) overrides `TRACER_LLM_*`, which overrides the default local classical extractor. Explanation claim selection and optional witness refinement use `TRACER_LLM_API_KEY` + `TRACER_LLM_MODEL`; without them explanations use the deterministic template and witness parsing still works offline. Provider-specific HTTP code lives only under `backend/app/adapters/`, `backend/app/services/` and `backend/app/explanation/llm_adapter.py`.
 
 ## API behavior
 
@@ -87,11 +94,13 @@ Multipart form with:
 
 Returns `observations`, `witness` and `mode` (`live` or `cached`).
 
+- **Default local extraction**: with no provider/model configured, the backend reads synthetic stills locally with OpenCV contour geometry (stickers: circle, stripes, triangle, square, star) and RapidOCR (clock and destination). All three `data/Scene-*` scenes extract and solve to their documented verdicts with nothing typed in by hand. No key and no network are needed; the first request loads the local OCR engine.
+- **Model extraction**: set `TRACER_VISION_PROVIDER=openai` (or another OpenAI-compatible name) with `TRACER_VISION_API_KEY`/`TRACER_VISION_MODEL`/`TRACER_VISION_BASE_URL`, or configure the combined `TRACER_LLM_*` variables when no vision provider is set. One still is sent per request, and every reading is still normalized: dock markings are forced `null`, desk destinations are dropped, flash records carry only time, and invalid/uncertain values become `null` + `needsReview`.
 - Dock observations always have `marking: null`; desk observations have `destination: null`; flash observations carry only `time`.
 - Missing or unreadable required fields are returned as `null` with `needsReview: true` so the operator can review them before solving.
 - Witness statements are parsed deterministically offline against the desk markings and dock destinations already extracted: case- and plural-tolerant whole-word matching, refusing to guess when zero or multiple references match. Unresolved or unrecognized references stay `null` and the original statement is preserved. If a configured model is available and the local parser leaves a reference unresolved, the optional witness adapter may refine it; it is still canonicalized against the extracted vocabulary. Missing model credentials never block witness parsing.
 - Live extraction is cached per file by SHA-256 content digest + role + extraction version (`EXTRACTION_VERSION` in `backend/app/config.py`), and optional model witness refinements by text digest + `witness` + version. Cached observations are re-bound to the current manifest ID and role and re-normalized on read. A different image, role or extraction version is always a cache miss.
-- When a live image adapter is unavailable and a requested frame has no matching cache, the route returns HTTP `503` so the UI can offer manual entry. A full cache hit still replays offline and is labeled `mode: "cached"`.
+- When no image adapter is available (for example `TRACER_VISION_PROVIDER=null`), a provider is misconfigured, an image cannot be decoded, or a requested frame has no matching cache, the route returns HTTP `503` so the UI can offer manual entry. A full cache hit still replays offline and is labeled `mode: "cached"`.
 - Bump `EXTRACTION_VERSION` when extraction prompts or output normalization change so stale cache entries are not reused.
 
 ### `POST /api/explain`
@@ -112,7 +121,7 @@ npm install
 npm run dev
 ```
 
-The Vite dev server runs at http://127.0.0.1:5173 and proxies `/api` to http://localhost:8000. Production build and lint checks:
+The Vite dev server runs at http://127.0.0.1:5173 and proxies `/api` to http://localhost:8000. If port 8000 is taken, run the backend on another port and start Vite against it with `TRACER_API_PORT=8001 npm run dev`. Production build and lint checks:
 
 ```bash
 npm run build
@@ -123,7 +132,7 @@ The UI is the merged answer-first workspace: an Answer view (verdict, next check
 
 Sample mode replays the seven root fixtures in `fixtures/` and works with the backend stopped. Live mode is wired end to end:
 
-- **Upload stills** assigns stable evidence IDs and camera roles, posts files plus optional witness text to `/api/extract`, and opens the review sheet. If extraction returns `503` (no model and no matching cache), the sheet offers manual entry instead of inventing observations.
+- **Upload stills** assigns stable evidence IDs and camera roles, posts files plus optional witness text to `/api/extract`, and opens the review sheet. With the default local extractor, the `data/Scene-*` stills extract without a key; the first OCR request can take a few seconds. If extraction returns `503` (provider disabled/misconfigured, unreadable image or no matching cache), the sheet offers manual entry instead of inventing observations.
 - The **review sheet** shows each source thumbnail beside editable times, markings, inventory items, destinations, target, travel bounds, base clock offsets and optional calibration. Dock markings stay `null`; unreadable required fields are flagged and block a verdict with `INCOMPLETE`.
 - **Calibration presets** in the workbench apply a reviewed blurred range or an exact flash pair (pre-filled only from uploaded flashA/flashB frames), and **what-if controls** edit travel bounds, remove/restore calibration and toggle testimony by recomputing from the reviewed baseline. Every edit clears the old verdict, increments the request revision and discards stale responses.
 - **Evidence** keeps source thumbnails and shows extracted vs reviewed values; **Reset** restores the reviewed live baseline and clears simulation edits. Cached extraction replays are explicitly labelled.
@@ -144,7 +153,7 @@ The shared fixtures are unchanged and drive the backend tests:
 | `inconsistent` | 0 / 0 | `INCONSISTENT` |
 | `venue2` | 1 / 1 | `MISROUTED` |
 
-The pytest suite verifies exact equality against all seven fixture responses, shuffled input arrays, minute boundaries, witness removal invariance, calibration removal, the CP4 travel-bound challenges, 422 validation cases, template explanations, validated explanation selection, validator rejection and template fallback, forbidden probability/cost wording, schema parity, deterministic offline witness parsing, extraction cache isolation, adapter normalization and 503/offline semantics.
+The pytest suite (218 tests, none skipped) verifies exact equality against all seven fixture responses, shuffled input arrays, minute boundaries, witness removal invariance, calibration removal, the CP4 travel-bound challenges, 422 validation cases, template explanations, validated explanation selection, validator rejection and template fallback, forbidden probability/cost wording, schema parity, deterministic offline witness parsing, extraction cache isolation, adapter normalization, 503/offline semantics, the official Dev A solver/decision suite, the local classical extractor across all three `data/Scene-*` scenes, and the OpenAI-compatible vision adapter request/parsing/failure contract.
 
 ## Local secrets and generated files
 

@@ -1,3 +1,4 @@
+import asyncio
 import base64
 from dataclasses import dataclass
 from pathlib import Path
@@ -8,6 +9,8 @@ import httpx
 from app.adapters.llm_client import LLMUnavailable, request_json
 from app.config import LLMSettings
 from app.schemas.extraction import ManifestEntry, Observation, ObservationRole
+from app.services.vision import UploadedFrame, normalize_record
+from app.services.vision import VisionAdapter as ServiceAdapterProtocol
 from app.time_utils import is_valid_time
 
 _MIME_BY_SUFFIX = {
@@ -46,29 +49,29 @@ def _clean_time(value: Any) -> str | None:
 
 
 def normalize_observation(observation: Observation, entry: ManifestEntry) -> Observation:
-    time_value = _clean_time(observation.time)
-    marking = _clean_text(observation.marking)
-    destination = _clean_text(observation.destination)
-    role = entry.role
-    if role == "desk":
-        destination = None
-        required_complete = time_value is not None and marking is not None
-    elif role == "dock":
-        marking = None
-        required_complete = time_value is not None and destination is not None
-    else:
-        marking = None
-        destination = None
-        required_complete = time_value is not None
-    needs_review = bool(observation.needsReview) or not required_complete
-    return Observation(
-        id=entry.id,
-        role=role,
-        time=time_value,
-        marking=marking,
-        destination=destination,
-        needsReview=needs_review,
+    normalized = normalize_record(entry, observation.model_dump())
+    return normalized.model_copy(
+        update={"needsReview": normalized.needsReview or bool(observation.needsReview)}
     )
+
+
+class ServiceVisionAdapter:
+    """Bridge Dev A's sync provider adapters into our async frame adapter."""
+
+    def __init__(self, delegate: ServiceAdapterProtocol):
+        self._delegate = delegate
+        self.name = getattr(delegate, "name", "service")
+
+    async def extract_frame(self, frame: SourceFrame) -> Observation:
+        uploaded = [
+            UploadedFrame(
+                entry=frame.entry,
+                filename=frame.filename,
+                content=frame.content,
+            )
+        ]
+        readings = await asyncio.to_thread(self._delegate.extract, uploaded)
+        return normalize_record(frame.entry, readings.get(frame.entry.id))
 
 
 def _image_data_url(filename: str, content: bytes) -> str:
