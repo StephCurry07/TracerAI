@@ -9,7 +9,7 @@ Read [PRD.md](PRD.md) for the product journey, [TECHNICAL_ARCHITECTURE.md](TECHN
 | Path | Purpose |
 |---|---|
 | `backend/` | FastAPI service: contract models, deterministic solver, extraction adapters and cache, grounded explanations, pytest suite |
-| `frontend/` | React + TypeScript + Vite investigation workspace (light aurora theme, Answer + Workbench views) with a `/api` proxy to port 8000 (`TRACER_API_PORT` overrides) |
+| `frontend/` | React + TypeScript + Vite investigation workspace rebuilt to the dense `TracerAI-UI-v2` reference design (timeline, scenario table, upload/review drawers, light/dark themes) with a `/api` proxy to port 8000 (`TRACER_API_PORT` overrides) |
 | `fixtures/` | Seven shared request/response cases used by tests and sample replay |
 | `data/` | Synthetic camera test scenes (`Scene-1`..`Scene-3`, A1/A2 desk and B1/B2 dock stills) for live extraction demos |
 | `*.md` | Product, architecture, frontend and contributor documentation |
@@ -128,14 +128,13 @@ npm run build
 npm run lint
 ```
 
-The UI is the merged answer-first workspace: an Answer view (verdict, next check, reconstruction timeline, three detail doors) and a Workbench view (evidence ledger drawer, assignments, candidate scenario table, reasoning panel and what-if controls). It uses the light aurora theme with bundled Sora, Manrope and JetBrains Mono fonts.
+The UI is rebuilt to match the dense `TracerAI-UI-v2` reference: header with Venue 1 / Venue 2 / Live upload tabs and theme switcher, status/headline answer panel, clock-evidence radios and volunteer checkbox, full-width reconstruction timeline with draggable dock strip and replay, “All scenarios” table, “How this one adds up” arithmetic, and a right-side review drawer. It uses bundled Fira Sans and supports light/dark/system themes.
 
-Sample mode replays the seven root fixtures in `fixtures/` and works with the backend stopped. Live mode is wired end to end:
+Sample Venue 1 and Venue 2 are presets from the reference design; solves and “Why this verdict?” explanations are fetched from `/api/solve` and `/api/explain` (the initial Venue 1 response is seeded from `fixtures/ambiguous.json` for first paint). Live mode is wired end to end:
 
-- **Upload stills** assigns stable evidence IDs and camera roles, posts files plus optional witness text to `/api/extract`, and opens the review sheet. With the default local extractor, the `data/Scene-*` stills extract without a key; the first OCR request can take a few seconds. If extraction returns `503` (provider disabled/misconfigured, unreadable image or no matching cache), the sheet offers manual entry instead of inventing observations.
-- The **review sheet** shows each source thumbnail beside editable times, markings, inventory items, destinations, target, travel bounds, base clock offsets and optional calibration. Dock markings stay `null`; unreadable required fields are flagged and block a verdict with `INCOMPLETE`.
-- **Calibration presets** in the workbench apply a reviewed blurred range or an exact flash pair (pre-filled only from uploaded flashA/flashB frames), and **what-if controls** edit travel bounds, remove/restore calibration and toggle testimony by recomputing from the reviewed baseline. Every edit clears the old verdict, increments the request revision and discards stale responses.
-- **Evidence** keeps source thumbnails and shows extracted vs reviewed values; **Reset** restores the reviewed live baseline and clears simulation edits. Cached extraction replays are explicitly labelled.
+- **Upload stills** accepts drag/drop or file selection, auto-assigns two desk and two dock roles from A1/A2/B1/B2 names (roles remain editable), supports optional Flash A/B frames and witness text, posts to `/api/extract`, and opens the review sheet. With the default local extractor the `data/Scene-*` stills extract without a key; the first OCR request can take a few seconds. A `503` offers manual entry instead of inventing observations.
+- **Review live evidence** shows each source thumbnail beside editable times, markings, destinations, required inventory-item confirmation with quick picks, target required destination/item, travel bounds, base clock offsets, optional blurred/exact calibration and volunteer references. Inventory mapping is never inferred from destination; incomplete drafts save and show `INCOMPLETE` with advice withheld.
+- **Timeline and what-if controls** recompute via `/api/solve`: dock-clock inspection and offset toggles, trip-bound scrubbing, calibration selection/removal and testimony toggling. Every edit clears the old verdict and discards stale responses. **Reset** restores the reviewed live baseline; **Undo** restores the previous state and still. Cached extraction replays are explicitly labelled.
 
 The backend `DEV_A.md` and `DEV_B.md` handoff notes document the shared solver seam and extraction/explanation seam.
 

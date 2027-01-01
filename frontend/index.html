@@ -4,13 +4,20 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f2f4fb" />
-    <meta name="color-scheme" content="light" />
+    <meta name="color-scheme" content="light dark" />
     <meta
       name="description"
       content="TracerAI — decide whether to recall a van from two-camera evidence, with every route and rejection reason visible."
     />
-    <title>TracerAI · Recall decision workspace</title>
+    <title>TracerAI investigation</title>
+    <script>
+      try {
+        const t = localStorage.getItem('tracer-theme')
+        if (t === 'light' || t === 'dark') {
+          document.documentElement.dataset.theme = t
+        }
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>
