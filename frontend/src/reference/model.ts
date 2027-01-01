@@ -620,7 +620,9 @@ export function caseFromExtraction(
     goodTime(flashB.time)
   ) {
     const diff = sec(flashB.time) - sec(flashA.time)
-    if (diff >= 0) {
+    // A zero or absurd difference means a frame was misread, not that the clocks
+    // are aligned; leave the fields empty for the operator instead.
+    if (diff > 0 && diff <= 3600) {
       exact = {
         id: 'E08',
         offsets: [diff],
@@ -661,11 +663,21 @@ export function caseFromExtraction(
     images,
     extractionMode: response.mode,
     // A blank field is only useful to the operator if it says why it is blank.
-    reviewNotes: Object.fromEntries(
-      response.observations
-        .filter((obs) => typeof obs.reviewNote === 'string' && obs.reviewNote)
-        .map((obs) => [obs.id, obs.reviewNote as string]),
-    ),
+    reviewNotes: {
+      ...Object.fromEntries(
+        response.observations
+          .filter((obs) => typeof obs.reviewNote === 'string' && obs.reviewNote)
+          .map((obs) => [obs.id, obs.reviewNote as string]),
+      ),
+      // Flash frames uploaded but no offset derived: the operator supplies the
+      // narrowed range instead of the app guessing it from blurred pixels.
+      ...((flashA || flashB) && exact.offsets.length !== 1
+        ? {
+            [(flashB ?? flashA)?.id ?? 'flash']:
+              'flash offset not derived — a flash time is unreadable; enter the narrowed range your clock check gives',
+          }
+        : {}),
+    },
   }
 }
 
