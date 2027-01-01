@@ -791,6 +791,7 @@ export default function App() {
     }
     paint()
     const onMove = (event: PointerEvent) => {
+      if (document.querySelector('dialog[open]')) return
       x = event.clientX
       y = event.clientY
       if (!frame) frame = requestAnimationFrame(paint)
@@ -1108,8 +1109,9 @@ export default function App() {
 
   return (
     <div
-      className="app-shell"
+      className={`app-shell${hasCase ? '' : ' landing'}`}
       data-status={statusKey.toLowerCase()}
+      data-sheet-open={sheet ? 'true' : undefined}
       style={appStyle}
     >
       <div className="ambient" aria-hidden="true">
@@ -1120,7 +1122,20 @@ export default function App() {
       <div className="cursor-glow" ref={glowRef} aria-hidden="true" />
       <div className="w">
         <header>
-          <b>TracerAI</b>
+          <span className="brand" role="img" aria-label="TracerAI">
+            <img
+              className="brand-logo brand-logo-light"
+              src="/tracer-logo-light.png"
+              alt=""
+              draggable={false}
+            />
+            <img
+              className="brand-logo brand-logo-dark"
+              src="/tracer-logo-dark.png"
+              alt=""
+              draggable={false}
+            />
+          </span>
           <span className="m" id="mode">
             <span className="live-dot" aria-hidden="true" />
             {modeLabel(base)}
@@ -1863,7 +1878,7 @@ export default function App() {
       </div>
         </>
       ) : (
-        <div className="w">
+        <div className="w landing-bottom">
           <section className="landing-steps" aria-label="How it works">
             <div>
               <span className="step-n">01</span>

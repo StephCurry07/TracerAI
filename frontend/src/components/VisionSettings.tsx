@@ -139,7 +139,7 @@ export function VisionSettings() {
   }
 
   return (
-    <details className="vision-reader">
+    <details className="upload-extra vision-reader">
       <summary>
         Vision reader{' '}
         <span className="m">{status ? describe(status) : 'not reported'}</span>
@@ -223,13 +223,7 @@ export function VisionSettings() {
           />
         </label>
 
-        <div className="upload-actions">
-          <button type="button" className="solid" disabled={busy} onClick={() => void save()}>
-            {busy ? 'Saving…' : 'Save reader'}
-          </button>
-          <button type="button" className="tx" disabled={busy} onClick={() => void clear()}>
-            Clear
-          </button>
+        <div className="upload-actions vision-actions">
           <button
             type="button"
             className="tx"
@@ -238,13 +232,23 @@ export function VisionSettings() {
           >
             Clear cache
           </button>
+          <button
+            type="button"
+            className="tx"
+            disabled={busy}
+            onClick={() => void clear()}
+          >
+            Clear
+          </button>
+          <button
+            type="button"
+            className="solid"
+            disabled={busy}
+            onClick={() => void save()}
+          >
+            {busy ? 'Saving…' : 'Save reader'}
+          </button>
         </div>
-
-        <p className="m">
-          A cached reading belongs to the reader that produced it, so switch
-          reader and clear the cache together. The backend also clears it at
-          startup unless <code>TRACER_CACHE_PURGE_ON_START=0</code>.
-        </p>
 
         {status?.lastReader ? (
           <p className="m">

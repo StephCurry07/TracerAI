@@ -1,0 +1,21 @@
+{
+  "name": "TracerAI",
+  "short_name": "TracerAI",
+  "description": "Decide whether to recall a van from two-camera evidence, with every route and rejection reason visible.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#161616",
+  "theme_color": "#081526",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

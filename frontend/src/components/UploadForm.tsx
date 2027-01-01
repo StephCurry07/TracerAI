@@ -6,18 +6,50 @@ import {
   assignManifest,
   caseFromExtraction,
   caseManual,
-  suggestRole,
   validateUploadRoles,
   type CaseData,
   type UploadedFile,
 } from '@/reference/model'
 
-const ROLE_LABEL: Record<EvidenceRole, string> = {
-  desk: 'Desk departure',
-  dock: 'Loading arrival',
-  flashA: 'Flash A',
-  flashB: 'Flash B',
-}
+type SegmentRole = 'desk' | 'dock'
+
+const SEGMENTS: {
+  role: SegmentRole
+  step: string
+  title: string
+  detail: string
+  slots: [string, string]
+  emptyAction: string
+  addAction: string
+  replaceAction: string
+  dropHint: string
+  inputId: string
+}[] = [
+  {
+    role: 'desk',
+    step: '01',
+    title: 'Desk stills',
+    detail: 'Two departure stills from the desk camera (A1, A2).',
+    slots: ['A1', 'A2'],
+    emptyAction: 'Choose 2 desk stills',
+    addAction: 'Add second desk still',
+    replaceAction: 'Replace desk stills',
+    dropHint: 'or drop both desk stills here',
+    inputId: 'upload-desk-files',
+  },
+  {
+    role: 'dock',
+    step: '02',
+    title: 'Loading stills',
+    detail: 'Two arrival stills from the loading camera (B1, B2).',
+    slots: ['B1', 'B2'],
+    emptyAction: 'Choose 2 loading stills',
+    addAction: 'Add second loading still',
+    replaceAction: 'Replace loading stills',
+    dropHint: 'or drop both loading stills here',
+    inputId: 'upload-dock-files',
+  },
+]
 
 export function UploadForm({
   onClose,
@@ -26,73 +58,208 @@ export function UploadForm({
   onClose: () => void
   onExtracted: (data: CaseData) => void
 }) {
-  const inputRef = useRef<HTMLInputElement>(null)
+  const deskInputRef = useRef<HTMLInputElement>(null)
+  const dockInputRef = useRef<HTMLInputElement>(null)
+  const flashInputRef = useRef<HTMLInputElement>(null)
+  const flashDetailsRef = useRef<HTMLDetailsElement>(null)
   const keyRef = useRef(0)
   const [uploads, setUploads] = useState<UploadedFile[]>([])
   const [witnessText, setWitnessText] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [canManual, setCanManual] = useState(false)
-  const [dragOver, setDragOver] = useState(false)
+  const [dragRole, setDragRole] = useState<SegmentRole | null>(null)
+  const [dragFlash, setDragFlash] = useState(false)
 
   const roleError = validateUploadRoles(uploads)
   const aligned = assignManifest(uploads)
   const idByKey = new Map(
     aligned.map(({ upload, entry }) => [upload.key, entry.id]),
   )
+  const segmentFiles = (role: SegmentRole) =>
+    uploads.filter((upload) => upload.role === role)
+  const flashFiles = uploads.filter(
+    (upload) => upload.role === 'flashA' || upload.role === 'flashB',
+  )
 
-  const addFiles = (fileList: FileList | File[]) => {
-    const files = Array.from(fileList)
-    if (files.length === 0) return
+  const resetFeedback = () => {
     setError(null)
     setCanManual(false)
-    let skipped = 0
-    const next = [...uploads]
-    for (const file of files) {
-      if (!file.type.startsWith('image/')) {
-        skipped += 1
-        continue
-      }
-      const role = suggestRole(file.name, next)
-      if (!role) {
-        skipped += 1
-        continue
-      }
+  }
+
+  const segmentInput = (role: SegmentRole) =>
+    role === 'desk' ? deskInputRef : dockInputRef
+
+  const addSegmentFiles = (role: SegmentRole, fileList: FileList | File[]) => {
+    const files = Array.from(fileList)
+    if (files.length === 0) return
+    resetFeedback()
+    const images = files.filter((file) => file.type.startsWith('image/'))
+    if (images.length === 0) {
+      setError('Only image stills can be added to this step.')
+      return
+    }
+    if (images.length > 2) {
+      setError(
+        `Choose at most two ${role === 'desk' ? 'desk' : 'loading'} stills for this step.`,
+      )
+      return
+    }
+    const existing = segmentFiles(role)
+    if (existing.length === 2 && images.length !== 2) {
+      setError(
+        `Choose two ${role === 'desk' ? 'desk' : 'loading'} stills to replace this pair, or remove one first.`,
+      )
+      return
+    }
+    const append = existing.length === 1 && images.length === 1
+    const added: UploadedFile[] = images.map((file) => {
       keyRef.current += 1
-      next.push({
+      return {
+        key: `upload-${keyRef.current}`,
+        file,
+        url: URL.createObjectURL(file),
+        role,
+      }
+    })
+    const replaceKeys = new Set(
+      append ? [] : existing.map((upload) => upload.key),
+    )
+    setUploads((current) => {
+      for (const upload of current) {
+        if (
+          replaceKeys.has(upload.key) &&
+          upload.url.startsWith('blob:')
+        ) {
+          URL.revokeObjectURL(upload.url)
+        }
+      }
+      return [...current.filter((upload) => !replaceKeys.has(upload.key)), ...added]
+    })
+    if (images.length !== files.length) {
+      setError('Some files were skipped. Only image stills can be added.')
+    }
+  }
+
+  const onSegmentChange = (
+    role: SegmentRole,
+    event: ChangeEvent<HTMLInputElement>,
+  ) => {
+    if (event.target.files) addSegmentFiles(role, event.target.files)
+    event.target.value = ''
+  }
+
+  const onSegmentDrop = (role: SegmentRole, event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault()
+    setDragRole(null)
+    if (event.dataTransfer.files) addSegmentFiles(role, event.dataTransfer.files)
+  }
+
+  const onSegmentDragOver = (
+    role: SegmentRole,
+    event: DragEvent<HTMLDivElement>,
+  ) => {
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'copy'
+    if (dragRole !== role) setDragRole(role)
+  }
+
+  const onSegmentDragLeave = (event: DragEvent<HTMLDivElement>) => {
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+      setDragRole(null)
+    }
+  }
+
+  const addFlashFiles = (fileList: FileList | File[]) => {
+    const files = Array.from(fileList)
+    if (files.length === 0) return
+    resetFeedback()
+    const images = files.filter((file) => file.type.startsWith('image/'))
+    if (images.length === 0) {
+      setError('Only image frames can be added as flash frames.')
+      return
+    }
+    if (images.length > 2) {
+      setError('Use at most one Flash A frame and one Flash B frame.')
+      return
+    }
+    const used = new Set<EvidenceRole>()
+    const added: UploadedFile[] = []
+    for (const file of images) {
+      const lower = file.name.toLowerCase()
+      let role: EvidenceRole | null = null
+      if (/flash[_\s-]*a/.test(lower) && !used.has('flashA')) role = 'flashA'
+      else if (/flash[_\s-]*b/.test(lower) && !used.has('flashB')) role = 'flashB'
+      else if (!used.has('flashA')) role = 'flashA'
+      else if (!used.has('flashB')) role = 'flashB'
+      if (!role) continue
+      used.add(role)
+      keyRef.current += 1
+      added.push({
         key: `upload-${keyRef.current}`,
         file,
         url: URL.createObjectURL(file),
         role,
       })
     }
-    setUploads(next)
-    if (skipped > 0) {
-      setError(
-        'Some files were skipped. Use four stills (two desk, two dock) plus optional Flash A/B frames.',
-      )
+    if (added.length === 0) return
+    setUploads((current) => {
+      for (const upload of current) {
+        if (
+          (upload.role === 'flashA' || upload.role === 'flashB') &&
+          upload.url.startsWith('blob:')
+        ) {
+          URL.revokeObjectURL(upload.url)
+        }
+      }
+      return [
+        ...current.filter(
+          (upload) => upload.role !== 'flashA' && upload.role !== 'flashB',
+        ),
+        ...added,
+      ]
+    })
+    if (images.length !== files.length) {
+      setError('Some files were skipped. Only image frames can be added.')
     }
   }
 
-  const onFileChange = (event: ChangeEvent<HTMLInputElement>) => {
-    if (event.target.files) addFiles(event.target.files)
+  const onFlashChange = (event: ChangeEvent<HTMLInputElement>) => {
+    if (event.target.files) addFlashFiles(event.target.files)
     event.target.value = ''
   }
 
-  const onDrop = (event: DragEvent<HTMLDivElement>) => {
+  const onFlashDrop = (event: DragEvent<HTMLDetailsElement>) => {
     event.preventDefault()
-    setDragOver(false)
-    if (event.dataTransfer.files) addFiles(event.dataTransfer.files)
+    setDragFlash(false)
+    if (flashDetailsRef.current) flashDetailsRef.current.open = true
+    if (event.dataTransfer.files) addFlashFiles(event.dataTransfer.files)
   }
 
-  const updateRole = (key: string, role: EvidenceRole) => {
-    setUploads((current) =>
-      current.map((upload) =>
-        upload.key === key ? { ...upload, role } : upload,
-      ),
-    )
-    setError(null)
-    setCanManual(false)
+  const onFlashDragOver = (event: DragEvent<HTMLDetailsElement>) => {
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'copy'
+    if (!dragFlash) setDragFlash(true)
+  }
+
+  const onFlashDragLeave = (event: DragEvent<HTMLDetailsElement>) => {
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+      setDragFlash(false)
+    }
+  }
+
+  const updateFlashRole = (key: string, role: EvidenceRole) => {
+    if (role !== 'flashA' && role !== 'flashB') return
+    setUploads((current) => {
+      const target = current.find((upload) => upload.key === key)
+      if (!target || target.role === role) return current
+      return current.map((upload) => {
+        if (upload.key === key) return { ...upload, role }
+        if (upload.role === role) return { ...upload, role: target.role }
+        return upload
+      })
+    })
+    resetFeedback()
   }
 
   const removeUpload = (key: string) => {
@@ -101,15 +268,13 @@ export function UploadForm({
       if (found?.url.startsWith('blob:')) URL.revokeObjectURL(found.url)
       return current.filter((upload) => upload.key !== key)
     })
-    setError(null)
-    setCanManual(false)
+    resetFeedback()
   }
 
   const handleExtract = async () => {
     if (roleError || busy) return
     setBusy(true)
-    setError(null)
-    setCanManual(false)
+    resetFeedback()
     const currentAligned = assignManifest(uploads)
     try {
       const response = await extract(
@@ -149,87 +314,183 @@ export function UploadForm({
   return (
     <div id="rf" className="upload-form">
       <p className="m review-intro">
-        Add two desk stills and two dock stills. Optional Flash A/B frames
-        refine the clock; the volunteer statement is annotation only.
+        Upload two desk stills and two loading stills in two separate steps.
+        Optional flash frames refine the clock; the volunteer statement is
+        annotation only.
       </p>
 
-      <div
-        className={`dropzone${dragOver ? ' drag' : ''}`}
-        onDragOver={(event) => {
-          event.preventDefault()
-          setDragOver(true)
-        }}
-        onDragLeave={() => setDragOver(false)}
-        onDrop={onDrop}
-      >
-        <p>
-          <strong>Drop image stills here</strong> or choose files from one
-          scene folder.
-        </p>
-        <p className="hint">
-          A1/A2 auto-assign to Desk; B1/B2 auto-assign to Dock. Roles stay
-          editable below.
-        </p>
-        <button
-          type="button"
-          className="solid upload-pick"
-          onClick={() => inputRef.current?.click()}
-        >
-          Choose stills
-        </button>
-        <input
-          ref={inputRef}
-          id="upload-files"
-          type="file"
-          accept="image/*"
-          multiple
-          hidden
-          onChange={onFileChange}
-        />
+      <div className="upload-segments">
+        {SEGMENTS.map((segment) => {
+          const files = segmentFiles(segment.role)
+          const ready = files.length === 2
+          const action =
+            files.length === 0
+              ? segment.emptyAction
+              : files.length === 1
+                ? segment.addAction
+                : segment.replaceAction
+          return (
+            <div
+              key={segment.role}
+              className={`upload-segment${dragRole === segment.role ? ' drag' : ''}${ready ? ' ready' : ''}`}
+              data-drop-label={`Drop ${segment.role === 'desk' ? 'desk' : 'loading'} stills here`}
+              onDragOver={(event) => onSegmentDragOver(segment.role, event)}
+              onDragLeave={onSegmentDragLeave}
+              onDrop={(event) => onSegmentDrop(segment.role, event)}
+            >
+              <div className="seg-head">
+                <span className="seg-num">{segment.step}</span>
+                <div className="seg-title">
+                  <h3>{segment.title}</h3>
+                  <p className="m">{segment.detail}</p>
+                </div>
+                <span className={`seg-count${ready ? ' ready' : ''}`}>
+                  {files.length} / 2
+                </span>
+              </div>
+              <div className="seg-slots">
+                {[0, 1].map((index) => {
+                  const upload = files[index]
+                  if (upload) {
+                    return (
+                      <div className="seg-slot filled" key={upload.key}>
+                        <img src={upload.url} alt="" />
+                        <button
+                          type="button"
+                          className="slot-remove"
+                          aria-label={`Remove ${upload.file.name}`}
+                          onClick={() => removeUpload(upload.key)}
+                        >
+                          ×
+                        </button>
+                        <div className="seg-meta">
+                          <strong>{idByKey.get(upload.key) ?? segment.slots[index]}</strong>
+                          <span title={upload.file.name}>{upload.file.name}</span>
+                        </div>
+                      </div>
+                    )
+                  }
+                  return (
+                    <button
+                      type="button"
+                      className="seg-slot empty"
+                      key={`${segment.role}-${index}`}
+                      aria-label={`Add ${segment.role === 'desk' ? 'desk' : 'loading'} still ${segment.slots[index]}`}
+                      onClick={() => segmentInput(segment.role).current?.click()}
+                    >
+                      <span>
+                        <span className="slot-code">{segment.slots[index]}</span>
+                        Choose or drop
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+              <div className="seg-foot">
+                <button
+                  type="button"
+                  className="seg-choose"
+                  onClick={() => segmentInput(segment.role).current?.click()}
+                >
+                  {action}
+                </button>
+                <span className="hint">{segment.dropHint}</span>
+              </div>
+              <input
+                ref={segmentInput(segment.role)}
+                id={segment.inputId}
+                type="file"
+                accept="image/*"
+                multiple
+                hidden
+                onChange={(event) => onSegmentChange(segment.role, event)}
+              />
+            </div>
+          )
+        })}
       </div>
 
-      {uploads.length > 0 ? (
-        <div className="file-list">
-          {uploads.map((upload, index) => (
-            <div className="file-row" key={upload.key}>
-              <img src={upload.url} alt="" />
-              <div className="file-meta">
-                <strong>{idByKey.get(upload.key) ?? `S${index + 1}`}</strong>
-                <span className="m">{upload.file.name}</span>
-              </div>
-              <select
-                aria-label={`Role for ${upload.file.name}`}
-                value={upload.role}
-                onChange={(event) =>
-                  updateRole(
-                    upload.key,
-                    event.target.value as EvidenceRole,
-                  )
-                }
-              >
-                {(
-                  ['desk', 'dock', 'flashA', 'flashB'] as EvidenceRole[]
-                ).map((role) => (
-                  <option key={role} value={role}>
-                    {ROLE_LABEL[role]}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                className="tx remove-btn"
-                onClick={() => removeUpload(upload.key)}
-              >
-                Remove
-              </button>
-            </div>
-          ))}
-        </div>
+      {uploads.length > 0 && roleError ? (
+        <p className="hint warn-text upload-need">{roleError}</p>
       ) : null}
 
-      {uploads.length > 0 && roleError ? (
-        <p className="hint warn-text">{roleError}</p>
-      ) : null}
+      <details
+        ref={flashDetailsRef}
+        className={`upload-extra${dragFlash ? ' drag' : ''}`}
+        onDragOver={onFlashDragOver}
+        onDragLeave={onFlashDragLeave}
+        onDrop={onFlashDrop}
+      >
+        <summary>
+          <span>
+            Flash frames <span className="m">optional · refine the clock</span>
+            {flashFiles.length > 0 ? (
+              <span className="m"> · {flashFiles.length} added</span>
+            ) : null}
+          </span>
+        </summary>
+        <div className="upload-extra-body">
+          <p className="hint">
+            Drop up to one Flash A and one Flash B frame here, or choose files.
+            Names containing flashA / flashB assign automatically.
+          </p>
+          <div className="upload-extra-actions">
+            <button
+              type="button"
+              className="seg-choose"
+              onClick={() => flashInputRef.current?.click()}
+            >
+              {flashFiles.length > 0
+                ? 'Replace flash frames'
+                : 'Choose flash frames'}
+            </button>
+          </div>
+          {flashFiles.length > 0 ? (
+            <div className="flash-list">
+              {flashFiles.map((upload) => (
+                <div className="flash-row" key={upload.key}>
+                  <img src={upload.url} alt="" />
+                  <div className="file-meta">
+                    <strong>{idByKey.get(upload.key) ?? 'Flash'}</strong>
+                    <span className="m">{upload.file.name}</span>
+                  </div>
+                  <select
+                    aria-label={`Role for ${upload.file.name}`}
+                    value={upload.role}
+                    onChange={(event) =>
+                      updateFlashRole(
+                        upload.key,
+                        event.target.value as EvidenceRole,
+                      )
+                    }
+                  >
+                    <option value="flashA">Flash A</option>
+                    <option value="flashB">Flash B</option>
+                  </select>
+                  <button
+                    type="button"
+                    className="tx remove-btn"
+                    onClick={() => removeUpload(upload.key)}
+                  >
+                    Remove
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : null}
+          <input
+            ref={flashInputRef}
+            id="upload-flash-files"
+            type="file"
+            accept="image/*"
+            multiple
+            hidden
+            onChange={onFlashChange}
+          />
+        </div>
+      </details>
+
+      <VisionSettings />
 
       <label className="upload-label" htmlFor="upload-witness">
         <span>
@@ -285,8 +546,6 @@ export function UploadForm({
           may take a few seconds; repeated stills replay from cache.
         </p>
       ) : null}
-
-      <VisionSettings />
     </div>
   )
 }

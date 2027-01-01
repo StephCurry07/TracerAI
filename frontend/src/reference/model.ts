@@ -494,13 +494,6 @@ export interface AlignedUpload {
   entry: ManifestEntry
 }
 
-const ROLE_CAPACITY: Record<EvidenceRole, number> = {
-  desk: 2,
-  dock: 2,
-  flashA: 1,
-  flashB: 1,
-}
-
 const ROLE_IDS: Record<EvidenceRole, readonly string[]> = {
   desk: ['E01', 'E02'],
   dock: ['E03', 'E04'],
@@ -519,28 +512,6 @@ export function roleCounts(
   }
   for (const upload of uploads) counts[upload.role] += 1
   return counts
-}
-
-export function suggestRole(
-  filename: string,
-  uploads: readonly Pick<UploadedFile, 'role'>[],
-): EvidenceRole | null {
-  const counts = roleCounts(uploads)
-  const lower = filename.toLowerCase()
-  const available = (role: EvidenceRole) => counts[role] < ROLE_CAPACITY[role]
-  if (/flash[_\s-]*a/.test(lower) && available('flashA')) return 'flashA'
-  if (/flash[_\s-]*b/.test(lower) && available('flashB')) return 'flashB'
-  if (/^(a\d|desk)/.test(lower) && available('desk')) return 'desk'
-  if (/^(b\d|dock)/.test(lower) && available('dock')) return 'dock'
-  const order: EvidenceRole[] = [
-    'desk',
-    'desk',
-    'dock',
-    'dock',
-    'flashA',
-    'flashB',
-  ]
-  return order.find(available) ?? null
 }
 
 export function assignManifest(
@@ -564,9 +535,23 @@ export function validateUploadRoles(
   uploads: readonly Pick<UploadedFile, 'role'>[],
 ): string | null {
   const counts = roleCounts(uploads)
-  if (uploads.length === 0) return 'Choose four stills: two desk and two dock.'
+  if (uploads.length === 0) {
+    return 'Add two desk stills and two loading stills to continue.'
+  }
+  if (counts.desk > 2 || counts.dock > 2) {
+    return 'Use at most two desk stills and two loading stills.'
+  }
   if (counts.desk !== 2 || counts.dock !== 2) {
-    return `Assign exactly two desk stills and two dock stills (currently ${counts.desk} desk, ${counts.dock} dock).`
+    const missing: string[] = []
+    if (counts.desk !== 2) {
+      const n = 2 - counts.desk
+      missing.push(`${n} desk still${n === 1 ? '' : 's'}`)
+    }
+    if (counts.dock !== 2) {
+      const n = 2 - counts.dock
+      missing.push(`${n} loading still${n === 1 ? '' : 's'}`)
+    }
+    return `Still needed: ${missing.join(' and ')}.`
   }
   if (counts.flashA > 1 || counts.flashB > 1) {
     return 'Use at most one Flash A frame and one Flash B frame.'

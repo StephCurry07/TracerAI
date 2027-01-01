@@ -49,17 +49,21 @@ From `frontend/`:
   bounds, clock offsets, optional blurred/exact calibration, volunteer
   references and replace-still per record. Incomplete drafts save and show
   `INCOMPLETE` with advice withheld.
-- **Upload stills drawer:** drag/drop or choose four stills (two desk, two dock),
-  auto role assignment from A1/A2/B1/B2 filenames, editable roles, optional
-  Flash A/B frames and volunteer statement, then `POST /api/extract` and the
-  review drawer. A `503` extraction failure offers manual entry instead of
-  inventing observations.
+- **Upload stills drawer:** two fixed-role steps — Desk stills (A1, A2) and
+  Loading stills (B1, B2) — each with two preview slots, drag/drop onto the
+  card, remove/replace, and per-step progress (`0 / 2` → `2 / 2`). Optional
+  Flash frames and the collapsible Vision reader share the same compact
+  section style above the volunteer statement; the reader can be saved,
+  cleared or have the extraction cache cleared from its right-aligned action
+  row. Extraction posts to `POST /api/extract` and opens the review drawer. A
+  `503` failure offers manual entry instead of inventing observations.
 - **Color and motion:** theme-aware ambient mesh gradients, a cursor-following
   light on fine pointers, gradient verdict headline, pulsing live/status
-  accents, sheen primary buttons, moving timeline band, still/card hover lift
-  and glass drawer/save surfaces. Effects use CSS transforms/opacity and one
-  rAF-throttled pointer layer; they are hidden or disabled for coarse pointers
-  and `prefers-reduced-motion: reduce`.
+  accents, sheen primary buttons, moving timeline band and still/card hover
+  lift. Effects use CSS transforms/opacity and one rAF-throttled pointer layer;
+  background motion pauses and the cursor light hides while a drawer is open,
+  and drawers avoid backdrop blur so scrolling stays smooth. Effects are
+  hidden or disabled for coarse pointers and `prefers-reduced-motion: reduce`.
 
 ## Data and backend integration
 
@@ -82,7 +86,8 @@ From `frontend/`:
 | Path | Responsibility |
 |---|---|
 | `src/App.tsx` | Reference layout, timeline interactions, state/history, API orchestration, theme, shortcuts and ambient/cursor effects |
-| `src/components/UploadForm.tsx` | Upload drawer, role assignment, extraction and manual fallback |
+| `src/components/UploadForm.tsx` | Two-step desk/loading upload segments, drag/drop, optional flash frames, extraction and manual fallback |
+| `src/components/VisionSettings.tsx` | Collapsible extraction-reader settings, save/clear/cache actions |
 | `src/components/ReviewForm.tsx` | Live evidence/mapping/goal/calibration review, replace-still and validation |
 | `src/reference/model.ts` | Case data, empty workspace, request builder, missing-field checks, upload/case helpers and live view state |
 | `src/reference/timeline.ts` | Timeline layout and SVG route/fan/tick rendering |
@@ -94,9 +99,10 @@ From `frontend/`:
 ## Verification
 
 `npm run lint` (0 warnings/errors) and `npm run build` pass. Browser checks
-cover the live-only landing (no sample text, images or venue controls), upload
-role validation, fresh Scene-1 OCR extraction and review, witness/calibration/
-what-if/undo/reset, replace-still → incomplete → undo, flash frame OCR and
-exact-flash derivation, Scene-2/3 verdicts, manual-entry fallback after 503,
-incomplete draft recovery, keyboard/replay/drag interactions, theme switching,
-responsive layouts and the cursor-glow interaction. Backend suite: `218 passed`.
+cover the live-only landing (no sample text, images or venue controls), two-step
+upload validation and drag/drop, fresh Scene-1 OCR extraction and review,
+witness/calibration/what-if/undo/reset, replace-still → incomplete → undo, flash
+frame OCR and exact-flash derivation, Scene-2/3 verdicts, manual-entry fallback
+after 503, incomplete draft recovery, vision reader save/clear/cache actions,
+keyboard/replay/drag interactions, theme switching, responsive layouts, drawer
+scroll performance and the cursor-glow interaction. Backend suite: `218 passed`.
