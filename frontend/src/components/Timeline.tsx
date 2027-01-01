@@ -16,7 +16,7 @@ import {
   isFeasible,
   scenarioKey,
 } from '@/lib/scenarios'
-import { clock, corrected, formatOffset, seconds } from '@/lib/time'
+import { clock, corrected, formatOffset, trySeconds } from '@/lib/time'
 import { useAnimatedNumber } from '@/lib/useAnimatedNumber'
 import { useInvestigation } from '@/state/investigation'
 import { Button } from './ui/Button'
@@ -47,6 +47,14 @@ export function Timeline() {
 
   const domain = useMemo(() => domainFor(reviewed, result), [reviewed, result])
   const ticks = useMemo(() => ticksFor(domain), [domain])
+  const hasValidTimes = useMemo(
+    () =>
+      reviewed.departures.some(
+        (departure) => trySeconds(departure.time) !== null,
+      ) ||
+      reviewed.arrivals.some((arrival) => trySeconds(arrival.time) !== null),
+    [reviewed],
+  )
 
   const inspectable = useMemo(() => {
     const offsets = new Set<number>()
@@ -148,7 +156,12 @@ export function Timeline() {
       </div>
 
       <figure className="m-0 pb-2 pt-1">
-        {/* Narrow windows scroll the plot instead of shrinking the labels. */}
+        {!hasValidTimes ? (
+          <p className="px-4 py-8 text-center text-xs text-muted">
+            Waiting for reviewed timestamps before drawing the reconstruction.
+          </p>
+        ) : (
+        /* Narrow windows scroll the plot instead of shrinking the labels. */
         <div className="overflow-x-auto px-3">
           <svg
             viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
@@ -230,7 +243,9 @@ export function Timeline() {
           ))}
 
           {reviewed.departures.map((departure) => {
-            const x = xAt(seconds(departure.time), domain, WIDTH)
+            const value = trySeconds(departure.time)
+            if (value === null) return null
+            const x = xAt(value, domain, WIDTH)
             return (
               <g key={departure.id}>
                 <circle
@@ -258,14 +273,17 @@ export function Timeline() {
                   fontSize={10}
                   fill="var(--color-muted)"
                 >
-                  {departure.marking ?? 'marking unknown'} → {departure.item}
+                  {departure.marking || 'marking unknown'} →{' '}
+                  {departure.item || 'item unconfirmed'}
                 </text>
               </g>
             )
           })}
 
           {reviewed.arrivals.map((arrival) => {
-            const x = xAt(seconds(arrival.time) - displayOffset, domain, WIDTH)
+            const value = trySeconds(arrival.time)
+            if (value === null) return null
+            const x = xAt(value - displayOffset, domain, WIDTH)
             const isTarget =
               arrival.destination === reviewed.target.destination
             return (
@@ -306,6 +324,7 @@ export function Timeline() {
           })}
           </svg>
         </div>
+        )}
 
         <figcaption className="flex flex-wrap items-center justify-between gap-2 px-4 pt-1 text-[10px] text-muted">
           <span>
@@ -364,8 +383,11 @@ function ScenarioRoutes({
         const departure = departureById(reviewed, leg.departureId)
         const arrival = arrivalById(reviewed, leg.arrivalId)
         if (!departure || !arrival) return null
-        const x1 = xAt(seconds(departure.time), domain, WIDTH)
-        const x2 = xAt(seconds(arrival.time) - displayOffset, domain, WIDTH)
+        const departureTime = trySeconds(departure.time)
+        const arrivalTime = trySeconds(arrival.time)
+        if (departureTime === null || arrivalTime === null) return null
+        const x1 = xAt(departureTime, domain, WIDTH)
+        const x2 = xAt(arrivalTime - displayOffset, domain, WIDTH)
         const d = routePath(x1, DESK_Y + 6, x2, DOCK_Y - 6)
         // Stagger labels along the curve so crossing routes stay readable.
         const label = routePointAt(

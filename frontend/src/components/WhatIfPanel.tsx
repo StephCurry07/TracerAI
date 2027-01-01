@@ -1,7 +1,13 @@
 import { useState } from 'react'
-import { Eraser, Info, SlidersHorizontal } from 'lucide-react'
-import type { Travel } from '@/api/contracts'
-import { formatOffsetRange } from '@/lib/time'
+import { Eraser, Info, SlidersHorizontal, Sparkles } from 'lucide-react'
+import type { Calibration, Travel } from '@/api/contracts'
+import { flashTimesFromExtraction } from '@/lib/liveDraft'
+import {
+  formatOffset,
+  formatOffsetRange,
+  isClockTime,
+  seconds,
+} from '@/lib/time'
 import { useInvestigation } from '@/state/investigation'
 import { Badge } from './ui/Badge'
 import { Button } from './ui/Button'
@@ -19,15 +25,24 @@ export function WhatIfPanel() {
   const baseline = useInvestigation((state) => state.baseline)
   const mode = useInvestigation((state) => state.mode)
   const edits = useInvestigation((state) => state.edits)
+  const extraction = useInvestigation((state) => state.extraction)
   const setTravelSimulation = useInvestigation((state) => state.setTravelSimulation)
   const discardSimulation = useInvestigation((state) => state.discardSimulation)
   const setWitnessIncluded = useInvestigation((state) => state.setWitnessIncluded)
   const setCalibrationIncluded = useInvestigation(
     (state) => state.setCalibrationIncluded,
   )
+  const applyCalibration = useInvestigation((state) => state.applyCalibration)
 
   const readOnly = mode === 'sample'
   const hasBaselineCalibration = baseline.calibration !== null
+  const presetActive = edits.calibrationOverride !== null
+  const blurredPreset = [6, 7].filter((offset) =>
+    baseline.clock.offsets.includes(offset),
+  )
+  const extractedFlash = flashTimesFromExtraction(extraction)
+  const exactInitialA = baseline.calibration?.timeA ?? extractedFlash.timeA
+  const exactInitialB = baseline.calibration?.timeB ?? extractedFlash.timeB
 
   return (
     <Panel
@@ -103,10 +118,11 @@ export function WhatIfPanel() {
                 ? formatOffsetRange(reviewed.calibration.offsets)
                 : 'no calibration'}
             </Badge>
+            {presetActive ? <Badge tone="uncertain">Preset applied</Badge> : null}
             <Button
               size="sm"
               variant="outline"
-              disabled={readOnly || !hasBaselineCalibration || reviewed.calibration === null}
+              disabled={readOnly || reviewed.calibration === null}
               onClick={() => setCalibrationIncluded(false)}
             >
               Remove
@@ -114,19 +130,156 @@ export function WhatIfPanel() {
             <Button
               size="sm"
               variant="ghost"
-              disabled={readOnly || !hasBaselineCalibration || reviewed.calibration !== null}
+              disabled={
+                readOnly ||
+                !hasBaselineCalibration ||
+                (reviewed.calibration !== null && !presetActive)
+              }
               onClick={() => setCalibrationIncluded(true)}
             >
-              Restore
+              Restore baseline
             </Button>
           </div>
           <p className="mt-1 text-[10px] text-muted">
             A precise flash is applied only from the flash frame pair; the
             interface never infers a value from a blurred frame.
           </p>
+
+          <div className="mt-2 rounded-lg border border-line/60 bg-canvas/40 p-2">
+            <p className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.08em] text-muted">
+              <Sparkles aria-hidden className="size-3" />
+              Calibration presets (live solve)
+            </p>
+            <div className="mt-1.5 flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={readOnly || blurredPreset.length === 0}
+                title="Apply the reviewed blurred range over the base clock and solve"
+                onClick={() =>
+                  applyCalibration({
+                    id: baseline.calibration?.id ?? 'E08',
+                    offsets: blurredPreset,
+                  })
+                }
+              >
+                Apply blurred {formatOffsetRange(blurredPreset)}
+              </Button>
+            </div>
+            <ExactFlashEditor
+              key={`${exactInitialA}:${exactInitialB}:${baseline.calibration?.id ?? ''}`}
+              initialA={exactInitialA}
+              initialB={exactInitialB}
+              calibrationId={baseline.calibration?.id ?? 'E08'}
+              baseOffsets={baseline.clock.offsets}
+              readOnly={readOnly}
+              onApply={applyCalibration}
+            />
+            <p className="mt-1 text-[10px] leading-snug text-muted">
+              Previewing an offset in the timeline never changes the verdict.
+              Applying a preset replaces the active calibration, preserves the
+              base clock and sends a new solve.
+            </p>
+          </div>
         </div>
       </div>
     </Panel>
+  )
+}
+
+function ExactFlashEditor({
+  initialA,
+  initialB,
+  calibrationId,
+  baseOffsets,
+  readOnly,
+  onApply,
+}: {
+  initialA: string
+  initialB: string
+  calibrationId: string
+  baseOffsets: readonly number[]
+  readOnly: boolean
+  onApply: (calibration: Calibration) => void
+}) {
+  const [timeA, setTimeA] = useState(initialA)
+  const [timeB, setTimeB] = useState(initialB)
+
+  const hasInput = timeA.trim().length > 0 || timeB.trim().length > 0
+  const validTimes = isClockTime(timeA) && isClockTime(timeB)
+  let diff: number | null = null
+  let error: string | null = null
+  if (hasInput) {
+    if (!validTimes) {
+      error = 'Enter both flash times as HH:MM:SS.'
+    } else {
+      diff = seconds(timeB) - seconds(timeA)
+      if (diff < 0) {
+        error = 'Flash B must be at or after flash A on the same day.'
+      }
+    }
+  }
+  const outsideClock = diff !== null && !baseOffsets.includes(diff)
+
+  return (
+    <div className="mt-2 border-t border-line/50 pt-2">
+      <p className="text-[10px] text-muted">
+        Exact flash from the reviewed flash pair
+      </p>
+      <div className="mt-1 flex flex-wrap items-end gap-2">
+        <label className="text-[10px] text-muted">
+          Flash A
+          <input
+            value={timeA}
+            disabled={readOnly}
+            onChange={(event) => setTimeA(event.target.value)}
+            placeholder="16:03:00"
+            className="tnum mt-0.5 block h-8 w-24 rounded-lg border border-line bg-panel px-2 font-mono text-xs text-ink disabled:opacity-50"
+          />
+        </label>
+        <label className="text-[10px] text-muted">
+          Flash B
+          <input
+            value={timeB}
+            disabled={readOnly}
+            onChange={(event) => setTimeB(event.target.value)}
+            placeholder="16:03:07"
+            className="tnum mt-0.5 block h-8 w-24 rounded-lg border border-line bg-panel px-2 font-mono text-xs text-ink disabled:opacity-50"
+          />
+        </label>
+        <Button
+          size="sm"
+          disabled={readOnly || diff === null || error !== null}
+          onClick={() => {
+            if (diff === null) return
+            onApply({
+              id: calibrationId,
+              offsets: [diff],
+              timeA,
+              timeB,
+            })
+          }}
+        >
+          Apply exact{diff !== null && error === null ? ` ${formatOffset(diff)}` : ''}
+        </Button>
+      </div>
+      {error ? (
+        <p className="mt-1 text-[10px] text-rejected">{error}</p>
+      ) : null}
+      {diff !== null && error === null ? (
+        <p className="mt-1 text-[10px] text-muted">
+          Derived offset {formatOffset(diff)} from {timeB} − {timeA}.
+          {outsideClock
+            ? ' This offset is outside the base clock set, so applying it will show INCONSISTENT.'
+            : ''}
+        </p>
+      ) : (
+        <p className="mt-1 text-[10px] text-muted">
+          Pre-filled only from uploaded flashA/flashB frames; edit only against
+          the reviewed flash stills.
+        </p>
+      )}
+    </div>
   )
 }
 

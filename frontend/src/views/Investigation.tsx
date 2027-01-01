@@ -1,5 +1,6 @@
 import { EvidenceSheet } from '@/components/EvidenceSheet'
 import { Header } from '@/components/Header'
+import { LiveFlowSheet } from '@/components/LiveFlowSheet'
 import { useInvestigation } from '@/state/investigation'
 import { AnswerView } from './AnswerView'
 import { WorkbenchView } from './WorkbenchView'
@@ -11,12 +12,16 @@ import { WorkbenchView } from './WorkbenchView'
  */
 export function Investigation() {
   const view = useInvestigation((state) => state.view)
+  const liveSheet = useInvestigation((state) => state.liveSheet)
 
   return (
     <div className="min-h-screen bg-canvas text-ink">
       <Header />
       {view === 'answer' ? <AnswerView /> : <WorkbenchView />}
       <EvidenceSheet />
+      {liveSheet !== 'closed' ? (
+        <LiveFlowSheet key={liveSheet} initialStage={liveSheet} />
+      ) : null}
     </div>
   )
 }

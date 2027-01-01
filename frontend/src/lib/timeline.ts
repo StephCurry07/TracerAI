@@ -7,7 +7,7 @@
  * the axis.
  */
 import type { SolveRequest, SolveResult } from '@/api/contracts'
-import { seconds } from './time'
+import { trySeconds } from './time'
 
 export interface Domain {
   start: number
@@ -23,11 +23,15 @@ export function domainFor(
 ): Domain {
   const offsets = new Set<number>(request.clock.offsets)
   result?.scenarios.forEach((scenario) => offsets.add(scenario.offset))
-  const times: number[] = request.departures.map((departure) =>
-    seconds(departure.time),
-  )
+  const times: number[] = []
+  for (const departure of request.departures) {
+    const value = trySeconds(departure.time)
+    if (value !== null) times.push(value)
+  }
   for (const arrival of request.arrivals) {
-    for (const offset of offsets) times.push(seconds(arrival.time) - offset)
+    const value = trySeconds(arrival.time)
+    if (value === null) continue
+    for (const offset of offsets) times.push(value - offset)
   }
   if (times.length === 0) return { start: 0, end: 1 }
   return {

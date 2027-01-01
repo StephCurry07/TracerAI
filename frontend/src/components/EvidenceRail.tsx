@@ -39,9 +39,9 @@ const KIND_ICON: Record<EvidenceRecord['kind'], typeof Camera> = {
 
 /**
  * Evidence ledger. Each row keeps the recorded camera time and, for the dock,
- * the corrected time at the inspected offset (FRONTEND.md §7). Nothing here is
- * invented: the seven contract fixtures carry text records, so the cards show
- * text and state plainly that images arrive with live extraction.
+ * the corrected time at the inspected offset (FRONTEND.md §7). In live mode
+ * the uploaded still and extracted-vs-reviewed values sit beside the record;
+ * sample fixtures stay text-only because they carry no camera images.
  */
 export function EvidenceRail() {
   const reviewed = useInvestigation((state) => state.reviewed)
@@ -137,8 +137,8 @@ export function EvidenceRail() {
         <EvidenceDetail record={selected} inspectedOffset={inspectedOffset} />
       ) : (
         <p className="mt-1 rounded-lg border border-dashed border-line/60 px-2.5 py-2 text-[10px] text-muted">
-          No record selected. These cards are the fixture's recorded text
-          fields; camera stills and thumbnails arrive with live extraction.
+          No record selected. Text records are shown; upload stills in live mode
+          to keep source frames beside the reviewed fields.
         </p>
       )}
     </Panel>
@@ -194,6 +194,7 @@ function Summary({
   inspectedOffset: number
 }) {
   const Icon = KIND_ICON[record.kind]
+  const source = useInvestigation((state) => state.liveSources[record.id])
   return (
     <div className="flex items-start gap-2">
       <Icon aria-hidden className="mt-0.5 size-3.5 shrink-0 text-muted" />
@@ -207,6 +208,14 @@ function Summary({
         <p className="truncate text-[10px] text-muted">
           {subline(record, inspectedOffset)}
         </p>
+        {source ? (
+          <img
+            src={source.url}
+            alt={`${record.id} source still`}
+            loading="lazy"
+            className="mt-1 h-12 w-full rounded-md border border-line/60 object-cover"
+          />
+        ) : null}
       </div>
     </div>
   )
@@ -232,7 +241,7 @@ function headline(record: EvidenceRecord): string {
 function subline(record: EvidenceRecord, inspectedOffset: number): string {
   switch (record.kind) {
     case 'departure':
-      return `${record.departure.marking ?? 'marking unknown'} → ${record.departure.item}`
+      return `${record.departure.marking || 'marking unknown'} → ${record.departure.item}`
     case 'arrival':
       return `Back visible · marking unknown · ${record.arrival.destination} at ${corrected(record.arrival.time, inspectedOffset)} (${formatOffset(inspectedOffset)})`
     case 'travel':
@@ -257,12 +266,25 @@ function EvidenceDetail({
   record: EvidenceRecord
   inspectedOffset: number
 }) {
+  const source = useInvestigation((state) => state.liveSources[record.id])
   return (
     <div className="mt-1 rounded-lg border border-line/70 bg-canvas/50 px-2.5 py-2">
       <div className="flex items-center justify-between gap-2">
         <span className="tnum font-mono text-[11px] text-ink">{record.id}</span>
         <Badge tone="neutral">{record.kind}</Badge>
       </div>
+      {source ? (
+        <figure className="mt-2 overflow-hidden rounded-lg border border-line/60 bg-panel">
+          <img
+            src={source.url}
+            alt={`${record.id} source still`}
+            className="max-h-40 w-full object-cover"
+          />
+          <figcaption className="truncate px-2 py-1 text-[9px] text-muted">
+            Source: {source.filename} ({source.role})
+          </figcaption>
+        </figure>
+      ) : null}
       <dl className="mt-1.5 grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-[10px]">
         <Rows record={record} inspectedOffset={inspectedOffset} />
       </dl>
@@ -280,22 +302,46 @@ function Rows({
   record: EvidenceRecord
   inspectedOffset: number
 }) {
+  const extraction = useInvestigation((state) => state.extraction)
+  const original = extraction?.observations.find(
+    (observation) => observation.id === record.id,
+  )
   const pairs: [string, string][] = []
   switch (record.kind) {
     case 'departure':
-      pairs.push(
-        ['role', 'desk camera'],
-        ['recorded time', record.departure.time],
-        ['marking', record.departure.marking ?? 'unreadable'],
-        ['inventory item', record.departure.item],
-      )
+      pairs.push(['role', 'desk camera'])
+      if (original) {
+        pairs.push(
+          ['extracted time', original.time ?? 'unreadable'],
+          ['reviewed time', record.departure.time],
+          ['extracted marking', original.marking ?? 'unreadable'],
+          ['reviewed marking', record.departure.marking || 'unreadable'],
+        )
+      } else {
+        pairs.push(
+          ['recorded time', record.departure.time],
+          ['marking', record.departure.marking || 'unreadable'],
+        )
+      }
+      pairs.push(['inventory item', record.departure.item])
       break
     case 'arrival':
+      pairs.push(['role', 'loading camera'])
+      if (original) {
+        pairs.push(
+          ['extracted time', original.time ?? 'unreadable'],
+          ['reviewed time', record.arrival.time],
+          ['extracted destination', original.destination ?? 'unreadable'],
+          ['reviewed destination', record.arrival.destination],
+        )
+      } else {
+        pairs.push(
+          ['recorded time', record.arrival.time],
+          ['destination', record.arrival.destination],
+        )
+      }
       pairs.push(
-        ['role', 'loading camera'],
-        ['recorded time', record.arrival.time],
         ['corrected time', `${corrected(record.arrival.time, inspectedOffset)} at ${formatOffset(inspectedOffset)}`],
-        ['destination', record.arrival.destination],
         ['marking', 'unknown (plain back)'],
       )
       break

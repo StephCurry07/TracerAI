@@ -4,15 +4,34 @@
  * rejects midnight crossings for review, so the UI only formats them.
  */
 
+const TIME_PATTERN = /^(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d$/
+
 /** "16:02:10" -> 57730. Throws on malformed input. */
 export function seconds(time: string): number {
-  const parts = time.split(':')
-  if (parts.length !== 3) throw new Error(`Expected HH:MM:SS, got "${time}"`)
-  const [h, m, s] = parts.map(Number)
-  if ([h, m, s].some((value) => !Number.isFinite(value))) {
+  if (!TIME_PATTERN.test(time)) {
     throw new Error(`Expected HH:MM:SS, got "${time}"`)
   }
+  const [h, m, s] = time.split(':').map(Number)
   return h * 3600 + m * 60 + s
+}
+
+/** True when the value is a valid HH:MM:SS clock string. */
+export function isClockTime(value: string): boolean {
+  try {
+    seconds(value)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Like `seconds`, but returns null for an unreviewed or malformed time. */
+export function trySeconds(value: string): number | null {
+  try {
+    return seconds(value)
+  } catch {
+    return null
+  }
 }
 
 /** 57730 -> "16:02:10". Wraps past midnight; never used for arithmetic. */
@@ -24,9 +43,10 @@ export function clock(totalSeconds: number): string {
   return [h, m, s].map((part) => String(part).padStart(2, '0')).join(':')
 }
 
-/** A recorded dock time corrected by the inspected offset. */
+/** A recorded dock time corrected by the inspected offset; "—" if unreviewed. */
 export function corrected(time: string, offset: number): string {
-  return clock(seconds(time) - offset)
+  const value = trySeconds(time)
+  return value === null ? '—' : clock(value - offset)
 }
 
 /** +5 -> "+5 s", -3 -> "−3 s" (true minus, readable on a projector). */

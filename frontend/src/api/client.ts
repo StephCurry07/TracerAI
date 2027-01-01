@@ -51,10 +51,19 @@ async function toApiError(response: Response): Promise<ApiError> {
   } catch {
     body = null
   }
+  const detail = (body as { detail?: unknown } | null)?.detail
   const detailMessage =
-    typeof (body as { detail?: unknown } | null)?.detail === 'string'
-      ? ((body as { detail: string }).detail as string)
-      : null
+    typeof detail === 'string'
+      ? detail
+      : Array.isArray(detail)
+        ? detail
+            .map((item) =>
+              typeof item === 'object' && item !== null
+                ? (item as { msg?: unknown }).msg
+                : null,
+            )
+            .find((msg): msg is string => typeof msg === 'string') ?? null
+        : null
   return new ApiError({
     status: response.status,
     message:

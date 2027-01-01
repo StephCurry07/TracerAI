@@ -18,7 +18,9 @@ export function DecisionStrip() {
   const sampleId = useInvestigation((state) => state.sampleId)
   const solveState = useInvestigation((state) => state.solveState)
   const error = useInvestigation((state) => state.error)
+  const extraction = useInvestigation((state) => state.extraction)
   const inspectOffset = useInvestigation((state) => state.inspectOffset)
+  const openReview = useInvestigation((state) => state.openReview)
 
   const missing = useMemo(() => missingRequired(reviewed), [reviewed])
   const status: DisplayStatus =
@@ -29,7 +31,7 @@ export function DecisionStrip() {
 
   const announcement = `${STATUS_LABEL[status]}. ${copy.title} ${
     result
-      ? `${result.feasibleCount} feasible scenarios, ${result.assignmentCount} assignments.`
+      ? `${result.feasibleCount} feasible ${result.feasibleCount === 1 ? 'scenario' : 'scenarios'}, ${result.assignmentCount} ${result.assignmentCount === 1 ? 'assignment' : 'assignments'}.`
       : ''
   }`.trim()
 
@@ -118,14 +120,27 @@ export function DecisionStrip() {
             </>
           ) : error ? (
             <span className="text-rejected">{error}</span>
+          ) : extraction?.mode === 'cached' ? (
+            'Live snapshot · cached extraction replay · solved by the local API.'
+          ) : extraction ? (
+            'Live snapshot from the reviewed extraction ledger.'
           ) : (
-            'Live snapshot from the reviewed evidence ledger.'
+            'Live snapshot · manually reviewed evidence.'
           )}
         </p>
         <Button
           size="sm"
           variant="outline"
           onClick={() => {
+            if (
+              mode === 'live' &&
+              (status === 'INCOMPLETE' ||
+                status === 'INCONSISTENT' ||
+                solveState === 'error')
+            ) {
+              openReview()
+              return
+            }
             if (copy.secondary.startsWith('Inspect') && offsets.length > 0) {
               inspectOffset(offsets[0])
               return

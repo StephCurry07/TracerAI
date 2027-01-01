@@ -57,7 +57,8 @@ controls. Both views read the same store, so the verdict can never disagree.
 | `src/views/Investigation.tsx` | Header, view switch, evidence drawer |
 | `src/views/AnswerView.tsx` | Answer card, timeline, three detail doors |
 | `src/views/WorkbenchView.tsx` | Three-column workspace plus scenario table and what-if |
-| `src/components/*` | Answer card, status pill, evidence rail, timeline, assignments, table, reasoning, what-if |
+| `src/components/*` | Answer card, status pill, evidence rail, timeline, assignments, table, reasoning, what-if, live upload/review sheet |
+| `src/lib/liveDraft.ts` | Manifest role/ID assignment, extraction-to-draft and manual draft builders |
 | `src/components/ui/*` | Badge, button, panel primitives (shadcn-style, Tailwind only) |
 | `src/lib/*` | Time, SVG geometry, scenario grouping, verdict copy, next observation, required-field check, fallback explanation, animated number |
 
@@ -69,9 +70,23 @@ times, SVG timeline with a draggable offset scrubber (preview only, no solve),
 route replay, feasible/rejected routes, assignment cards, scenario table with
 decoded `MIN`/`MAX`/`CALIBRATION` reasons, deterministic explanation template,
 keyboard-inspectable citations, reduced-motion fallbacks, light aurora theme,
-and the live solve/explain store plumbing with revision guards and abort
-handling.
+and live solve/explain store plumbing with revision guards and abort handling.
 
-Not wired yet: `Upload stills` (needs `/api/extract` and the review sheet, CP3),
-evidence edits and calibration presets in live mode. The build and dev server
-run offline; the backend is not required for sample replay.
+Live flow is wired end to end:
+
+- **Upload stills** assigns stable IDs and roles, calls `/api/extract`, and
+  opens the review sheet with source thumbnails. A `503` extraction failure
+  offers manual entry instead of fabricating values.
+- **Review live evidence** edits desk/dock observations, inventory mapping,
+  target, travel bounds, base clock, calibration (none/blurred/exact flash) and
+  testimony, with `INCOMPLETE` withholding advice while required fields are
+  missing. The same sheet reopens from **Review evidence** in live mode.
+- **What-if and calibration presets** recompute live via `/api/solve` and
+  `/api/explain`: travel-bound simulation, witness removal, calibration
+  remove/restore, blurred preset and exact flash pair. Sample mode stays a
+  labelled read-only replay.
+- **Evidence ledger** shows source thumbnails and extracted-vs-reviewed values;
+  cached extraction is labelled in the header, review sheet and decision strip.
+
+The build and dev server run offline; the backend is not required for sample
+replay.

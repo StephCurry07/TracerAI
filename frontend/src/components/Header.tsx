@@ -1,4 +1,4 @@
-import { RotateCcw, Upload } from 'lucide-react'
+import { ListTree, RotateCcw, Upload } from 'lucide-react'
 import { fixturesForVenue, type FixtureId, type VenueId } from '@/api/fixtures'
 import { useInvestigation, type ViewMode } from '@/state/investigation'
 import { LogoMark } from './Logo'
@@ -24,6 +24,9 @@ export function Header() {
   const setView = useInvestigation((state) => state.setView)
   const loadSample = useInvestigation((state) => state.loadSample)
   const reset = useInvestigation((state) => state.reset)
+  const extraction = useInvestigation((state) => state.extraction)
+  const openUpload = useInvestigation((state) => state.openUpload)
+  const openReview = useInvestigation((state) => state.openReview)
 
   const samples = fixturesForVenue(venue)
 
@@ -64,7 +67,7 @@ export function Header() {
       </div>
 
       <label className="flex items-center gap-1.5 text-[11px] text-muted">
-        <span className="sr-only">Sample case</span>
+        <span className="whitespace-nowrap">Load sample</span>
         <select
           value={sampleId}
           onChange={(event) => loadSample(event.target.value as FixtureId)}
@@ -87,9 +90,24 @@ export function Header() {
           Sample
         </Badge>
       ) : (
-        <Badge tone="verified" className="whitespace-nowrap">
-          Live
-        </Badge>
+        <>
+          <Badge
+            tone="verified"
+            className="whitespace-nowrap"
+            title="Live mode: reviewed evidence is solved against the local API"
+          >
+            Live
+          </Badge>
+          {extraction?.mode === 'cached' ? (
+            <Badge
+              tone="uncertain"
+              className="whitespace-nowrap"
+              title="Observations came from a matching extraction cache entry"
+            >
+              Cached extraction
+            </Badge>
+          ) : null}
+        </>
       )}
 
       <div className="ml-auto flex flex-wrap items-center gap-2">
@@ -115,10 +133,22 @@ export function Header() {
           ))}
         </div>
 
+        {mode === 'live' ? (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={openReview}
+            title="Review and correct the live evidence snapshot"
+          >
+            <ListTree aria-hidden className="size-3.5" />
+            Review evidence
+          </Button>
+        ) : null}
+
         <Button
           size="sm"
-          disabled
-          title="Upload stills and the review sheet arrive with the CP3 live extraction flow. Samples only for now."
+          onClick={openUpload}
+          title="Upload stills, extract observations and review them before solving"
         >
           <Upload aria-hidden className="size-3.5" />
           Upload stills

@@ -11,7 +11,9 @@
  */
 import { create } from 'zustand'
 import type {
+  Calibration,
   ExplainResponse,
+  ExtractResponse,
   SolveRequest,
   SolveResult,
   Travel,
@@ -28,12 +30,14 @@ import {
   type FixtureId,
   type VenueId,
 } from '@/api/fixtures'
+import type { LiveSource } from '@/lib/liveDraft'
 import { feasibleOffsets, scenarioKey } from '@/lib/scenarios'
 import { missingRequired } from '@/lib/validate'
 
 export type SourceMode = 'sample' | 'live'
 export type RequestState = 'idle' | 'pending' | 'error'
 export type ResultSource = 'sample' | 'live'
+export type LiveSheet = 'closed' | 'upload' | 'review'
 
 /** The answer screen is the default; the workbench keeps every detail. */
 export type ViewMode = 'answer' | 'workbench'
@@ -45,13 +49,20 @@ export type ViewMode = 'answer' | 'workbench'
 export interface Edits {
   /** Include the calibration record (blurred range or exact flash). */
   calibration: boolean
+  /** A calibration preset applied over the base clock, replacing baseline calibration. */
+  calibrationOverride: Calibration | null
   /** Include the witness statement (annotation only). */
   witness: boolean
   /** What-if travel bound. Labeled as a simulation, never as evidence. */
   travel: Travel | null
 }
 
-const NO_EDITS: Edits = { calibration: true, witness: true, travel: null }
+const NO_EDITS: Edits = {
+  calibration: true,
+  calibrationOverride: null,
+  witness: true,
+  travel: null,
+}
 
 /** Abort handles live outside the store: they are not render state. */
 let solveController: AbortController | null = null
@@ -59,7 +70,11 @@ let explainController: AbortController | null = null
 
 function applyEdits(base: SolveRequest, edits: Edits): SolveRequest {
   const next = cloneRequest(base)
-  if (!edits.calibration) next.calibration = null
+  if (!edits.calibration) {
+    next.calibration = null
+  } else if (edits.calibrationOverride) {
+    next.calibration = { ...edits.calibrationOverride }
+  }
   if (!edits.witness) next.witness = null
   if (edits.travel) next.travel = { ...edits.travel }
   return next
@@ -105,6 +120,12 @@ interface InvestigationState {
   view: ViewMode
   /** Evidence ledger drawer, opened from a citation or the ledger button. */
   evidenceOpen: boolean
+  /** Upload / review dialog. */
+  liveSheet: LiveSheet
+  /** Last extraction response, kept for source-vs-reviewed comparisons. */
+  extraction: ExtractResponse | null
+  /** Object URLs for uploaded stills, keyed by stable evidence ID. */
+  liveSources: Record<string, LiveSource>
 
   loadSample: (id: FixtureId) => void
   setVenue: (venue: VenueId) => void
@@ -115,7 +136,16 @@ interface InvestigationState {
   setView: (view: ViewMode) => void
   openEvidence: (id?: string) => void
   closeEvidence: () => void
+  openUpload: () => void
+  openReview: () => void
+  closeLiveSheet: () => void
+  commitLiveReview: (
+    snapshot: SolveRequest,
+    extraction: ExtractResponse | null,
+    sources: Record<string, LiveSource>,
+  ) => void
   setCalibrationIncluded: (included: boolean) => void
+  applyCalibration: (calibration: Calibration) => void
   setWitnessIncluded: (included: boolean) => void
   setTravelSimulation: (travel: Travel | null) => void
   discardSimulation: () => void
@@ -170,6 +200,9 @@ export const useInvestigation = create<InvestigationState>()((set, get) => {
     edits: NO_EDITS,
     view: 'answer',
     evidenceOpen: false,
+    liveSheet: 'closed',
+    extraction: null,
+    liveSources: {},
 
     loadSample: (id) => {
       solveController?.abort()
@@ -195,6 +228,9 @@ export const useInvestigation = create<InvestigationState>()((set, get) => {
         selectedScenario: rowAt(fixture.response, offset),
         selectedEvidenceId: null,
         evidenceOpen: false,
+        liveSheet: 'closed',
+        extraction: null,
+        liveSources: {},
         edits: NO_EDITS,
       }))
     },
@@ -221,10 +257,12 @@ export const useInvestigation = create<InvestigationState>()((set, get) => {
         error: null,
         fieldErrors: {},
         revision: state.revision + 1,
+        inspectedOffset: baseline.clock.offsets[0] ?? 0,
         edits: NO_EDITS,
         selectedScenario: null,
         selectedEvidenceId: null,
         evidenceOpen: false,
+        liveSheet: 'closed',
       }))
       void get().solveNow()
     },
@@ -251,8 +289,53 @@ export const useInvestigation = create<InvestigationState>()((set, get) => {
 
     closeEvidence: () => set({ evidenceOpen: false }),
 
+    openUpload: () => set({ liveSheet: 'upload' }),
+
+    openReview: () => set({ liveSheet: 'review' }),
+
+    closeLiveSheet: () => set({ liveSheet: 'closed' }),
+
+    commitLiveReview: (snapshot, extraction, sources) => {
+      solveController?.abort()
+      explainController?.abort()
+      const baseline = cloneRequest(snapshot)
+      set((state) => ({
+        mode: 'live',
+        baseline,
+        reviewed: cloneRequest(baseline),
+        result: null,
+        resultSource: null,
+        explanation: null,
+        solveState: 'idle',
+        explainState: 'idle',
+        error: null,
+        fieldErrors: {},
+        revision: state.revision + 1,
+        inspectedOffset: baseline.clock.offsets[0] ?? 0,
+        selectedScenario: null,
+        selectedEvidenceId: null,
+        evidenceOpen: false,
+        liveSheet: 'closed',
+        extraction,
+        liveSources: sources,
+        edits: NO_EDITS,
+      }))
+      void get().solveNow()
+    },
+
     setCalibrationIncluded: (included) =>
-      commit({ ...get().edits, calibration: included }),
+      commit({
+        ...get().edits,
+        calibration: included,
+        calibrationOverride: null,
+      }),
+
+    applyCalibration: (calibration) =>
+      commit({
+        ...get().edits,
+        calibration: true,
+        calibrationOverride: calibration,
+      }),
 
     setWitnessIncluded: (included) =>
       commit({ ...get().edits, witness: included }),
