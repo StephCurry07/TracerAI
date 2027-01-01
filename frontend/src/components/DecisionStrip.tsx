@@ -37,7 +37,7 @@ export function DecisionStrip({ snapshot, result, sourceMode }: DecisionStripPro
       aria-label="Decision"
       className="relative overflow-hidden rounded-[24px] border border-white/70 bg-white/75 shadow-[0_32px_90px_-46px_rgba(30,41,59,0.45)] backdrop-blur-2xl"
     >
-      <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-indigo-500 via-violet-500 to-sky-400" />
+      <div className="animate-gradient-pan absolute inset-x-0 top-0 h-[2px] bg-[linear-gradient(90deg,#6366f1,#8b5cf6,#0ea5e9,#6366f1)] bg-[length:200%_100%]" />
       <motion.div
         aria-hidden="true"
         className="pointer-events-none absolute -top-32 -right-20 size-96 rounded-full blur-3xl"
