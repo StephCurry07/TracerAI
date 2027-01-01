@@ -19,6 +19,9 @@ class Observation(BaseModel):
     marking: str | None = None
     destination: str | None = None
     needsReview: bool = False
+    #: Why a field is blank, in the operator's words: two readers disagreed, or
+    #: the second one could not run. Never a value, only a reason.
+    reviewNote: str | None = None
 
 
 class WitnessExtraction(BaseModel):

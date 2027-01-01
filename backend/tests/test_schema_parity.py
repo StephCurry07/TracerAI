@@ -17,6 +17,9 @@ def test_extraction_schema_field_names_match_contract() -> None:
         "marking",
         "destination",
         "needsReview",
+        # Additive and optional: why a field is blank (readers disagreed, or the
+        # cross-check could not run). Never carries a value.
+        "reviewNote",
     }
     assert set(WitnessExtraction.model_fields) == {
         "id",

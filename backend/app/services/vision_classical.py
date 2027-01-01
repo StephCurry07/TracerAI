@@ -37,6 +37,11 @@ _HEADER_WORDS = {"cam", "cama", "camb", "desk", "dock", "cam a", "cam b"}
 
 _CLOCK = re.compile(r"\b([01]?\d|2[0-3]):([0-5]\d):([0-5]\d)\b")
 
+#: Below this, the engine is guessing: blurred digits still segment into
+#: *something*. A confident wrong time is worse than no time, so the reading is
+#: dropped and the field becomes a review task.
+MIN_TEXT_SCORE = 0.80
+
 #: Ignore the header strip when looking for a destination word.
 _HEADER_HEIGHT = 60
 
@@ -167,7 +172,10 @@ class ClassicalVisionAdapter:
         return tokens
 
     def _read_clock(self, image: Any) -> str | None:
-        for _, text, _ in self._ocr(image):
+        """Read the clock only when the engine is confident it read it."""
+        for _, text, score in self._ocr(image):
+            if score < MIN_TEXT_SCORE:
+                continue
             match = _CLOCK.search(text)
             if match is None:
                 continue
@@ -178,7 +186,7 @@ class ClassicalVisionAdapter:
     def _read_destination(self, image: Any) -> str | None:
         best: tuple[float, str] | None = None
         for top, text, score in self._ocr(image):
-            if top < _HEADER_HEIGHT:
+            if top < _HEADER_HEIGHT or score < MIN_TEXT_SCORE:
                 continue
             word = text.strip().lower()
             if not word.isalpha() or not 3 <= len(word) <= 14:

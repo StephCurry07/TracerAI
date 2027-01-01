@@ -151,6 +151,7 @@ def normalize_record(
         marking=marking,
         destination=destination,
         needsReview=needs_review,
+        reviewNote=_clean(payload.get("reviewNote")),
     )
 
 
@@ -193,6 +194,68 @@ class FallbackVisionAdapter:
         return readings
 
 
+_CROSSCHECK_FIELDS = ("time", "marking", "destination")
+
+
+def _comparable(value: object) -> str | None:
+    if not isinstance(value, str):
+        return None
+    text = value.strip().lower()
+    return text or None
+
+
+class ConsensusVisionAdapter:
+    """Two readers per still; a field is accepted only when they agree.
+
+    A disagreement is never settled by preferring the more fluent answer: the
+    field becomes null, the normalizer asks for review, and ``reviewNote`` names
+    both candidates so the operator can check the still.
+
+    An *unavailable* reader is not the same as a disagreeing one. An outage must
+    not blank good evidence, so the surviving reading stands and the note says the
+    cross-check did not run.
+    """
+
+    def __init__(self, primary: "VisionAdapter", secondary: "VisionAdapter") -> None:
+        self.primary = primary
+        self.secondary = secondary
+        self.name = f"{primary.name}+{secondary.name}"
+
+    def extract(
+        self, frames: Sequence[UploadedFrame]
+    ) -> Mapping[str, Mapping[str, object]]:
+        return {frame.id: self._merge(frame) for frame in frames}
+
+    def _merge(self, frame: UploadedFrame) -> Mapping[str, object]:
+        first = dict(self.primary.extract([frame]).get(frame.id) or {})
+        try:
+            second = dict(self.secondary.extract([frame]).get(frame.id) or {})
+        except ExtractionUnavailable as error:
+            first["reviewNote"] = f"cross-check did not run ({error})"
+            record_reader(self.primary.name, "cross-check did not run")
+            return first
+
+        merged: dict[str, object] = {}
+        notes: list[str] = []
+        for field in _CROSSCHECK_FIELDS:
+            left = _comparable(first.get(field))
+            right = _comparable(second.get(field))
+            if left and right and left == right:
+                merged[field] = left
+            elif left and right:
+                notes.append(f"{field}: readers disagree ({left} vs {right})")
+                merged[field] = None
+            elif left or right:
+                notes.append(f"{field}: read by one reader only ({left or right})")
+                merged[field] = None
+            else:
+                merged[field] = None
+        record_reader(f"{self.primary.name}+{self.secondary.name}")
+        if notes:
+            merged["reviewNote"] = "; ".join(notes)
+        return merged
+
+
 def _build_one(values: Mapping[str, str], provider: str) -> VisionAdapter:
     if provider in {"", "null", "none", "off"}:
         return NullVisionAdapter()
@@ -223,12 +286,18 @@ def _build_one(values: Mapping[str, str], provider: str) -> VisionAdapter:
 def build_vision_adapter(env: Mapping[str, str] | None = None) -> VisionAdapter:
     """Select an adapter from the environment. Unknown providers fail closed.
 
-    ``TRACER_VISION_FALLBACK`` names a second reader, tried only when the first
-    one cannot answer. Every use of it is recorded and reported, never hidden.
+    ``TRACER_VISION_CROSSCHECK`` names a second reader for the *same* still; a
+    field survives only when both agree. ``TRACER_VISION_FALLBACK`` names a reader
+    used when the first cannot answer at all. Every use of either is recorded and
+    reported, never hidden.
     """
     values = os.environ if env is None else env
     provider = (values.get("TRACER_VISION_PROVIDER") or "null").strip().lower()
     primary = _build_one(values, provider)
+
+    crosscheck = (values.get("TRACER_VISION_CROSSCHECK") or "").strip().lower()
+    if crosscheck not in {"", "null", "none", "off"} and crosscheck != provider:
+        primary = ConsensusVisionAdapter(primary, _build_one(values, crosscheck))
 
     fallback = (values.get("TRACER_VISION_FALLBACK") or "").strip().lower()
     if fallback in {"", "null", "none", "off"} or fallback == provider:
