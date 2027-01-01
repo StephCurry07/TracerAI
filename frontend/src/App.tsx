@@ -14,7 +14,6 @@ import type {
   ExplainResponse,
   Scenario,
 } from '@/api/contracts'
-import { fixtureById } from '@/api/fixtures'
 import { ReviewForm } from '@/components/ReviewForm'
 import { UploadForm } from '@/components/UploadForm'
 import {
@@ -23,8 +22,8 @@ import {
   buildRequest,
   calibrationAvailable,
   clone,
-  cloneVenue,
   createView,
+  emptyCase,
   currentScenario,
   findAt,
   footerText,
@@ -44,7 +43,6 @@ import {
   type CaseData,
   type FullSolveResult,
   type Sim,
-  type VenueKey,
   type ViewState,
 } from '@/reference/model'
 import { buildTimelineSvg, computeLayout } from '@/reference/timeline'
@@ -65,11 +63,6 @@ const CALM =
   typeof window !== 'undefined' &&
   typeof window.matchMedia === 'function' &&
   window.matchMedia('(prefers-reduced-motion: reduce)').matches
-
-function initialSampleResult(): FullSolveResult {
-  const fixture = fixtureById('ambiguous')
-  return { ...clone(fixture.response), total: fixture.response.scenarios.length }
-}
 
 function Cite({
   id,
@@ -97,15 +90,10 @@ function targetArrival(base: CaseData): Arrival | undefined {
 }
 
 export default function App() {
-  const initial = useMemo(
-    () => createView('venue1', cloneVenue('venue1')),
-    [],
-  )
+  const initial = useMemo(() => createView(emptyCase()), [])
   const [S, setSState] = useState<ViewState>(initial)
   const SRef = useRef(S)
-  const [R, setRState] = useState<FullSolveResult | null>(() =>
-    initialSampleResult(),
-  )
+  const [R, setRState] = useState<FullSolveResult | null>(null)
   const RRef = useRef<FullSolveResult | null>(R)
   const [explanation, setExplanation] = useState<ExplainResponse | null>(null)
   const [whyOpen, setWhyOpen] = useState(false)
@@ -131,6 +119,7 @@ export default function App() {
   const [stageWidth, setStageWidth] = useState(1376)
 
   const stageRef = useRef<HTMLDivElement>(null)
+  const glowRef = useRef<HTMLDivElement>(null)
   const dialogRef = useRef<HTMLDialogElement>(null)
   const dragRef = useRef<DragState | null>(null)
   const suppressClickRef = useRef(false)
@@ -403,7 +392,7 @@ export default function App() {
   const undo = () => {
     const previous = popHistory()
     if (!previous) return
-    if (previous.key === 'live') setLiveData(clone(previous.base))
+    if (previous.base.extractionMode) setLiveData(clone(previous.base))
     updateS(previous)
     setShownBoth(previous.o)
     setWhyOpen(false)
@@ -412,64 +401,25 @@ export default function App() {
     void run(previous, true)
   }
 
-  const switchVenue = (key: VenueKey) => {
-    if (key === SRef.current.key) return
-    if (key === 'live') {
-      if (!liveData) return
-      const next = createView('live', clone(liveData))
-      clearHistory()
-      updateS(next)
-      setShownBoth(next.o)
-      setWhyOpen(false)
-      setExplanation(null)
-      setSolveError(null)
-      setSolvePending(false)
-      setRBoth(null)
-      void run(next, false)
-      return
-    }
-    const next = createView(key, cloneVenue(key))
-    clearHistory()
-    updateS(next)
-    setShownBoth(next.o)
-    setWhyOpen(false)
-    setExplanation(null)
-    setSolveError(null)
-    setSolvePending(false)
-    setRBoth(key === 'venue1' ? initialSampleResult() : null)
-    void run(next, true)
-  }
-
   const reset = () => {
     const current = SRef.current
+    if (!current.base.extractionMode) return
     pushHistory(clone(current))
-    if (current.key === 'live') {
-      if (!liveData) return
-      const next = createView('live', clone(liveData))
-      updateS(next)
-      setShownBoth(next.o)
-      setWhyOpen(false)
-      setExplanation(null)
-      setSolveError(null)
-      setSolvePending(false)
-      setRBoth(null)
-      void run(next, true)
-      return
-    }
-    const next = createView(current.key, cloneVenue(current.key))
+    const base = clone(liveData ?? current.base)
+    const next = createView(base)
     updateS(next)
     setShownBoth(next.o)
     setWhyOpen(false)
     setExplanation(null)
     setSolveError(null)
     setSolvePending(false)
-    setRBoth(current.key === 'venue1' ? initialSampleResult() : null)
+    setRBoth(null)
     void run(next, true)
   }
 
   const handleExtracted = (caseData: CaseData) => {
     setLiveData(clone(caseData))
-    const next = createView('live', caseData)
+    const next = createView(caseData)
     clearHistory()
     updateS(next)
     setShownBoth(next.o)
@@ -491,7 +441,7 @@ export default function App() {
     const current = SRef.current
     pushHistory(clone(current))
     const base = clone(nextBase)
-    if (current.key === 'live') setLiveData(clone(base))
+    setLiveData(clone(base))
     let nextCal = current.cal
     if (!calibrationAvailable(base, nextCal)) nextCal = 'none'
     const next: ViewState = {
@@ -499,7 +449,7 @@ export default function App() {
       base,
       cal: nextCal,
       wit: current.wit && Boolean(base.witness),
-      sim: current.key === 'live' ? null : current.sim,
+      sim: null,
       rev: current.rev + 1,
     }
     updateS(next)
@@ -509,6 +459,7 @@ export default function App() {
   }
 
   const openReview = (focusId?: string) => {
+    if (!SRef.current.base.extractionMode) return
     setSheet({ type: 'review', focusId, session: Date.now() })
   }
 
@@ -721,14 +672,14 @@ export default function App() {
   }
 
   useEffect(() => {
-    void run(SRef.current, true)
     return () => {
       abortRef.current?.abort()
       halt()
     }
-    // Initial solve only; handlers call run explicitly for every change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  const hasCase = S.base.extractionMode !== null
 
   useEffect(() => {
     const stage = stageRef.current
@@ -738,7 +689,7 @@ export default function App() {
     const observer = new ResizeObserver(updateWidth)
     observer.observe(stage)
     return () => observer.disconnect()
-  }, [])
+  }, [hasCase])
 
   useEffect(() => {
     const root = document.documentElement
@@ -819,6 +770,36 @@ export default function App() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
+
+  useEffect(() => {
+    const glow = glowRef.current
+    if (
+      !glow ||
+      CALM ||
+      typeof window.matchMedia !== 'function' ||
+      window.matchMedia('(pointer: coarse)').matches
+    ) {
+      return
+    }
+    let frame = 0
+    let x = window.innerWidth * 0.72
+    let y = window.innerHeight * 0.18
+    const paint = () => {
+      frame = 0
+      glow.style.transform = `translate3d(${x}px, ${y}px, 0)`
+    }
+    paint()
+    const onMove = (event: PointerEvent) => {
+      x = event.clientX
+      y = event.clientY
+      if (!frame) frame = requestAnimationFrame(paint)
+    }
+    window.addEventListener('pointermove', onMove, { passive: true })
+    return () => {
+      window.removeEventListener('pointermove', onMove)
+      if (frame) cancelAnimationFrame(frame)
+    }
   }, [])
 
   const base = S.base
@@ -1111,12 +1092,6 @@ export default function App() {
     })
     .filter(Boolean)
 
-  const tabs: { key: VenueKey; name: string }[] = [
-    { key: 'venue1', name: 'Venue 1' },
-    { key: 'venue2', name: 'Venue 2' },
-  ]
-  if (liveData) tabs.push({ key: 'live', name: 'Live upload' })
-
   const svgContent = buildTimelineSvg({
     S,
     R,
@@ -1132,24 +1107,22 @@ export default function App() {
   } as CSSProperties
 
   return (
-    <div style={appStyle}>
+    <div
+      className="app-shell"
+      data-status={statusKey.toLowerCase()}
+      style={appStyle}
+    >
+      <div className="ambient" aria-hidden="true">
+        <span className="orb orb-a" />
+        <span className="orb orb-b" />
+        <span className="orb orb-c" />
+      </div>
+      <div className="cursor-glow" ref={glowRef} aria-hidden="true" />
       <div className="w">
         <header>
           <b>TracerAI</b>
-          <div className="tabs" id="ven" role="group" aria-label="Venue">
-            {tabs.map((tab) => (
-              <button
-                key={tab.key}
-                type="button"
-                data-v={tab.key}
-                aria-pressed={S.key === tab.key}
-                onClick={() => switchVenue(tab.key)}
-              >
-                {tab.name}
-              </button>
-            ))}
-          </div>
           <span className="m" id="mode">
+            <span className="live-dot" aria-hidden="true" />
             {modeLabel(base)}
           </span>
           <button
@@ -1165,7 +1138,7 @@ export default function App() {
             type="button"
             className="tx"
             id="undo"
-            disabled={history.length === 0}
+            disabled={!hasCase || history.length === 0}
             onClick={undo}
           >
             Undo
@@ -1174,11 +1147,18 @@ export default function App() {
             type="button"
             className="tx"
             id="rev"
+            disabled={!hasCase}
             onClick={() => openReview()}
           >
             Review stills
           </button>
-          <button type="button" className="tx" id="reset" onClick={reset}>
+          <button
+            type="button"
+            className="tx"
+            id="reset"
+            disabled={!hasCase}
+            onClick={reset}
+          >
             Reset
           </button>
           <div id="th" role="radiogroup" aria-label="Theme">
@@ -1249,6 +1229,7 @@ export default function App() {
           </div>
         </header>
 
+        {hasCase ? (
         <section id="top">
           <div>
             <div aria-live="polite">
@@ -1359,8 +1340,62 @@ export default function App() {
             ) : null}
           </div>
         </section>
+        ) : (
+          <section id="top" className="landing-top">
+            <div>
+              <div aria-live="polite">
+                <div id="stat">
+                  <Icon name="half" size={17} />
+                  Ready
+                </div>
+                <h1 id="head">Upload four stills to begin.</h1>
+              </div>
+              <div id="act">
+                <p>
+                  Add two desk camera stills (A1, A2) and two loading camera
+                  stills (B1, B2). Local OCR reads times and sticker shapes;
+                  you confirm the inventory item mapping before solving.
+                </p>
+                <button
+                  type="button"
+                  className="solid"
+                  onClick={() => setSheet({ type: 'upload' })}
+                >
+                  Upload stills
+                </button>
+              </div>
+            </div>
+            <div id="ev">
+              <fieldset style={{ border: 0, padding: 0 }}>
+                <legend>What you need</legend>
+                <div className="ev-static">
+                  <span className="need-dot" aria-hidden="true" />
+                  <span>2 desk departures</span>
+                  <span>A1 / A2</span>
+                </div>
+                <div className="ev-static">
+                  <span className="need-dot" aria-hidden="true" />
+                  <span>2 loading arrivals</span>
+                  <span>B1 / B2</span>
+                </div>
+                <div className="ev-static">
+                  <span className="need-dot" aria-hidden="true" />
+                  <span>Flash frames</span>
+                  <span>optional</span>
+                </div>
+                <div className="ev-static">
+                  <span className="need-dot" aria-hidden="true" />
+                  <span>Volunteer statement</span>
+                  <span>optional</span>
+                </div>
+              </fieldset>
+            </div>
+          </section>
+        )}
       </div>
 
+      {hasCase ? (
+        <>
       <div id="sc">
         <div
           id="stage"
@@ -1826,6 +1861,40 @@ export default function App() {
           </span>
         </footer>
       </div>
+        </>
+      ) : (
+        <div className="w">
+          <section className="landing-steps" aria-label="How it works">
+            <div>
+              <span className="step-n">01</span>
+              <h2>Upload stills</h2>
+              <p>
+                Add four scene stills. Optional flash frames refine the clock;
+                a volunteer statement annotates only.
+              </p>
+            </div>
+            <div>
+              <span className="step-n">02</span>
+              <h2>Confirm evidence</h2>
+              <p>
+                Check the OCR times and sticker shapes, confirm each inventory
+                item and the target van.
+              </p>
+            </div>
+            <div>
+              <span className="step-n">03</span>
+              <h2>Solve and explain</h2>
+              <p>
+                See every feasible route, what each bound rules out, and the
+                next observation that settles identity.
+              </p>
+            </div>
+          </section>
+          <footer>
+            <span id="foot">{footerText(base)}</span>
+          </footer>
+        </div>
+      )}
 
       <dialog
         id="dr"
@@ -1846,9 +1915,7 @@ export default function App() {
               <h2 id="drt">
                 {sheet.type === 'upload'
                   ? 'Upload stills'
-                  : base.source === 'live'
-                    ? 'Review live evidence'
-                    : 'Review the stills'}
+                  : 'Review live evidence'}
               </h2>
               <button
                 type="button"

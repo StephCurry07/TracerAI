@@ -102,7 +102,7 @@ Suggested paths under `frontend/src/`. Keep API data immutable and pass display-
 |---|---|
 | `api/contracts.ts` | Solve request, result, scenario, leg and explanation types matching the architecture |
 | `api/client.ts` | Live extraction, solve and explanation calls, cancellation and error normalization |
-| `api/fixtures.ts` | Explicit sample replay using the seven root fixtures. Keep one canonical copy. |
+| `reference/model.ts` | Live case model, request builder, missing-field checks and upload/case helpers (no sample replay). |
 | `state/investigation.ts` | Baseline, reviewed snapshot, simulation edits, active request revision, selected IDs |
 | `views/Investigation.tsx` | Layout, view modes, stage changes and keyboard focus |
 | `components/EvidenceRail.tsx` | Evidence list, original source, witness and calibration records |
@@ -114,7 +114,7 @@ Suggested paths under `frontend/src/`. Keep API data immutable and pass display-
 | `components/WhatIfPanel.tsx` | Offset and travel controls, evidence removal and reset |
 | `lib/timeline.ts` | Pure timestamp formatting and SVG coordinate helpers |
 
-During development, import the known JSON fixtures with explicit paths from the repository root. If Vite restricts access, copy only the seven named files into an ignored generated directory as a prebuild step. Never expose the entire repository through the static server.
+The frontend is live-only and does not import root JSON fixtures or bundle sample stills. Uploads use `POST /api/extract`; reviewed snapshots use `POST /api/solve` and `POST /api/explain`. Never expose the entire repository through the static server.
 
 ## 6. Data flow and interaction rules
 
@@ -278,12 +278,12 @@ Use the JSON examples in the starter ZIP. Each file contains a request and respo
 - [ ] Reorder the input arrays. Route identity and target labels remain correct.
 - [ ] Inspect +7 s without applying calibration. The initial decision stays inconclusive.
 - [ ] Remove the flash and then the witness. The original four scenarios return and remain feasible.
-- [ ] Change venues while a request is pending. No old response, selected path or citation appears.
+- [ ] Upload a new scene while a request is pending. No old response, selected path or citation appears.
 - [ ] Test tab navigation, visible focus, Escape to close details and focus restoration. Announce settled decisions in a polite live region. Avoid announcements on every slider movement.
 - [ ] Enable reduced motion. Verify access to all calculations without animation or hover.
 - [ ] Test 1366 × 768 and a narrow phone layout. Verify long labels and timestamps do not clip.
-- [ ] Disconnect the model, then the backend. Distinguish cached extraction, manual review and sample-only replay.
-- [ ] Rehearse the sequence from ambiguous to witness to blurred to exact, then reset and load venue two.
+- [ ] Disconnect the model, then the backend. Distinguish cached extraction and manual review.
+- [ ] Rehearse the sequence from ambiguous to witness to blurred to exact, then reset and upload a new scene.
 
 These checks are implementation targets. The starter contains specifications and fixtures, with no runnable frontend yet.
 
@@ -293,11 +293,11 @@ Use the [shared checkpoint schedule](AGENTS.md). B owns the model adapters as we
 
 | Gate | Operator action | Observer checks |
 |---|---|---|
-| CP1 | Stop the backend and switch ambiguous to blurred in sample mode | Counts change from 4 / 2 to 2 / 1. No live extraction claim appears. |
+| CP1 | Stop the backend and upload a cached scene | Cached extraction replays, solves and is labelled cached; a cache miss offers manual entry. |
 | CP2 | Compare four uploaded stills to extracted fields | Both plain backs remain unknown. An unreadable required timestamp prompts review. |
 | CP3 | In live mode, inspect +7 s, then apply blurred calibration | Preview alone leaves the verdict inconclusive. Applying evidence verifies the projector. The API response matches the screen. |
-| CP4 | Remove calibration and toggle witness, then rapidly change venues | Four scenarios return before the switch. No stale verdict, path or citation appears in the new venue. |
-| CP4 | Stop model access, then stop FastAPI | Live solving still works with reviewed evidence in the first case. Only labeled sample replay works in the second. |
+| CP4 | Remove calibration and toggle witness, then rapidly upload a new scene | Four scenarios return before the upload. No stale verdict, path or citation appears in the new scene. |
+| CP4 | Stop model access, then stop FastAPI | Live solving still works with reviewed evidence; cached extraction replays offline and a cache miss offers manual entry. |
 | CP5 | Correct a wrong timestamp, reset, then rehearse on the presentation laptop | The previous verdict clears during review. Reset restores original evidence. All critical actions are visible. |
 
 When a check fails, share the exact clicks, sample or input, screen capture and response body without secrets. A correct response paired with an incorrect screen points to the UI. An incorrect request points to extraction or review. A correct request paired with an incorrect solve result goes to A.
