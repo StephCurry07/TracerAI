@@ -1,0 +1,15 @@
+# Backend dependencies. Dev A owns this manifest; Dev B's half needs nothing new.
+#
+#   cd backend
+#   python -m pip install -r requirements.txt
+#
+# Pinned to the versions the demo was built and rehearsed against, so a second
+# laptop installs the same stack.
+fastapi==0.115.4
+uvicorn[standard]==0.32.0
+pydantic==2.9.2
+python-multipart==0.0.17
+
+# Tests: pytest for the suites, httpx for fastapi.testclient.
+pytest==9.2.0
+httpx==0.28.1

@@ -1,0 +1,54 @@
+"""FastAPI entry point for the TracerAI demo (Dev A).
+
+Run from ``backend/``::
+
+    python -m uvicorn app.main:app --reload --port 8000
+
+Docs land at ``http://localhost:8000/docs`` and must list all three routes at
+checkpoint CP1: ``/api/extract`` (Dev B), ``/api/solve`` (Dev A) and
+``/api/explain`` (Dev B). The Vite dev server proxies relative ``/api`` calls
+here, so no CORS middleware is needed and none is added: the demo never serves
+the browser from this process.
+
+The app only advises. Nothing here contacts a driver, a dispatch system or a
+provider on the solve path.
+"""
+
+from __future__ import annotations
+
+from fastapi import FastAPI
+
+from app.routers import explain, extract, solve
+
+DESCRIPTION = """
+Local decision support for one question: does the evidence justify recalling a
+van, or is one more observation worth waiting for?
+
+* `POST /api/extract` reads uploaded stills and testimony into reviewed
+  observations. Missing values stay `null`; dock markings are always `null`.
+* `POST /api/solve` is deterministic and offline. It enumerates clock offsets and
+  one-to-one assignments, keeps the feasible ones, and derives the verdict from
+  all of them: `VERIFIED`, `MISROUTED`, `INCONCLUSIVE` or `INCONSISTENT`.
+* `POST /api/explain` recomputes the solve and returns grounded claims, or a
+  complete deterministic template when a model is unavailable.
+
+A well-formed but contradictory snapshot answers `200` with `INCONSISTENT`.
+Malformed or unreviewed input answers `422`. Solving must keep working when
+extraction or explanation is unavailable.
+"""
+
+app = FastAPI(
+    title="TracerAI API",
+    version="0.1.0",
+    description=DESCRIPTION,
+    openapi_tags=[
+        {"name": "extraction", "description": "Stills and testimony into observations"},
+        {"name": "solve", "description": "Deterministic reasoning, no model calls"},
+        {"name": "explanation", "description": "Grounded claims or a template"},
+    ],
+)
+
+# Registration order follows the operator's journey: observe, decide, explain.
+app.include_router(extract.router)
+app.include_router(solve.router)
+app.include_router(explain.router)
