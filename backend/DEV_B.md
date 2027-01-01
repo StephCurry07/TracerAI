@@ -62,6 +62,34 @@ shared app exists.
 A local `.claude/settings.json` holds a provider credential on this machine. It
 is git-ignored — keep it out of commits, screenshots and the demo video.
 
+## No-model extraction (the demo default)
+
+`app/services/vision_classical.py` reads the same three fields with geometry and
+a small local OCR engine instead of a network call:
+
+| Field | How |
+|---|---|
+| clock | local OCR over the frame, first `HH:MM:SS` token |
+| destination | local OCR below the header bar, alphabetic token → lowercase |
+| sticker | bright label located, then the dark contour measured: 3+ matching bars → `stripes`; polygon 3 → `triangle`; polygon 4 → `square`; circularity → `circle`; concavity → `star` |
+
+```bash
+TRACER_VISION_PROVIDER=classical \
+  python -m uvicorn app.main:app --reload --port 8001
+```
+
+No key, no network, ~0.5 s per frame, identical output every run. Without the
+OCR engine the adapter still reports markings and leaves text `null` (a review
+task), so it degrades rather than guesses.
+
+All three scenes in `data/` are covered end to end:
+`tests/test_vision_classical.py` extracts the four stills and asserts the
+verdict documented in `data/README.txt` — Scene 1 `INCONCLUSIVE`, Scene 2
+`VERIFIED`, Scene 3 `MISROUTED` — with nothing typed in by hand.
+
+Switching back to a model is one variable: set `TRACER_VISION_PROVIDER=openai`
+with a key and base URL; `normalize_record` and every route stay the same.
+
 ## Live extraction
 
 `app/services/vision_openai.py` sends **one still per request** to

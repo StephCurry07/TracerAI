@@ -176,6 +176,11 @@ def build_vision_adapter(env: Mapping[str, str] | None = None) -> VisionAdapter:
         from app.services.vision_openai import OpenAICompatibleVisionAdapter
 
         return OpenAICompatibleVisionAdapter.from_env(values)
+    if provider in {"classical", "opencv", "local"}:
+        # Geometry plus a local OCR engine: no key, no network, deterministic.
+        from app.services.vision_classical import ClassicalVisionAdapter
+
+        return ClassicalVisionAdapter()
     raise ExtractionUnavailable(
         f"Vision provider {provider!r} is not supported. Set "
         "TRACER_VISION_PROVIDER=openai for any OpenAI-compatible endpoint, or "
