@@ -1,0 +1,51 @@
+@import "tailwindcss";
+
+:root {
+  --canvas: #080c14;
+  --panel: #111827;
+  --line: #334155;
+  --ink: #f8fafc;
+  --muted: #cbd5e1;
+  --accent: #3b82f6;
+  --focus: #93c5fd;
+  --verified: #10b981;
+  --uncertain: #f59e0b;
+  --rejected: #ef4444;
+  --conflict: #c4b5fd;
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-panel: var(--panel);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-focus: var(--focus);
+  --color-verified: var(--verified);
+  --color-uncertain: var(--uncertain);
+  --color-rejected: var(--rejected);
+  --color-conflict: var(--conflict);
+  --font-sans: "Geist Variable", "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono Variable", "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: var(--canvas);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+}
