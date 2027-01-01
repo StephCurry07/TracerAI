@@ -11,7 +11,6 @@ import {
   goodTime,
   missingBaseFields,
   modeLabel,
-  nv,
   parseOffsetList,
   sec,
   van,
@@ -39,7 +38,6 @@ export function ReviewForm({
   focusId?: string
   onSave: (next: CaseData) => void
 }) {
-  const live = base.source === 'live'
   const [draft, setDraft] = useState<CaseData>(() => clone(base))
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [submitError, setSubmitError] = useState<string | null>(null)
@@ -188,144 +186,6 @@ export function ReviewForm({
     })
   }
 
-  const records = [...draft.departures, ...draft.arrivals]
-
-  /* -------------------------------------------------------------- sample */
-
-  if (!live) {
-    const submitSample = (event: FormEvent) => {
-      event.preventDefault()
-      const next = clone(draft)
-      next.departures.forEach((d) => {
-        d.time = d.time.trim()
-      })
-      next.arrivals.forEach((a) => {
-        a.time = a.time.trim()
-      })
-      onSave(next)
-    }
-
-    return (
-      <form id="rf" onSubmit={submitSample}>
-        <p className="m">
-          Check each time against its still. Correct anything that was misread.
-        </p>
-        {records.map((record) => (
-          <div
-            key={record.id}
-            className={`rec${focusedRecord(record.id) ? ' hit' : ''}`}
-            id={`r${record.id}`}
-          >
-            <div className="ph">
-              <Picture record={record} images={draft.images} base={draft} />
-            </div>
-            <div>
-              <b>{recordTitle(record)}</b>{' '}
-              <span className="m">{record.id}</span>
-              <p>
-                {isArrival(record)
-                  ? 'Dock camera. Back visible, marking unknown.'
-                  : `Desk camera, ${record.marking || 'marking unknown'} sticker`}
-              </p>
-              <div className="f">
-                <label htmlFor={`t${record.id}`}>Time</label>
-                <input
-                  type="text"
-                  id={`t${record.id}`}
-                  value={record.time}
-                  placeholder="HH:MM:SS"
-                  autoComplete="off"
-                  aria-describedby={`e${record.id}`}
-                  aria-invalid={Boolean(errors[`t${record.id}`])}
-                  onChange={(event) =>
-                    handleTimeChange(record.id, event.target.value)
-                  }
-                />
-              </div>
-              <p className="er" id={`e${record.id}`}>
-                {errors[`t${record.id}`] ?? ''}
-              </p>
-              <label className="up tx">
-                Replace still
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={(event) =>
-                    replaceStill(record.id, event.target.files?.[0])
-                  }
-                />
-              </label>
-            </div>
-          </div>
-        ))}
-
-        <div
-          className={`rec t${focusedRecord('E05') ? ' hit' : ''}`}
-          id="rE05"
-        >
-          <b>Trip time</b> <span className="m">E05</span>
-          <p>
-            {nv(
-              `Each trip takes ${base.travel.min} to ${base.travel.max} s, both ends included.`,
-            )}
-          </p>
-        </div>
-        <div
-          className={`rec t${focusedRecord('E06') ? ' hit' : ''}`}
-          id="rE06"
-        >
-          <b>Clock estimate</b> <span className="m">E06</span>
-          <p>
-            {nv(
-              base.clock.offsets.length > 1
-                ? `The dock clock is ${base.clock.offsets[0]} to ${base.clock.offsets[base.clock.offsets.length - 1]} s ahead, by the same amount throughout.`
-                : `The dock clock is ${base.clock.offsets[0] ?? 0} s ahead, by the same amount throughout.`,
-            )}
-          </p>
-        </div>
-        {base.witness ? (
-          <div
-            className={`rec t${focusedRecord('E07') ? ' hit' : ''}`}
-            id="rE07"
-          >
-            <b>Volunteer</b> <span className="m">E07</span>
-            <p>
-              “{base.witness.text}” A recollection, so it never rules a route in
-              or out.
-            </p>
-          </div>
-        ) : null}
-        <div
-          className={`rec t${focusedRecord('E08') ? ' hit' : ''}`}
-          id="rE08"
-        >
-          <b>Flash seen by both cameras</b> <span className="m">E08</span>
-          <p>
-            {nv(
-              `${
-                base.exact.timeA && base.exact.timeB
-                  ? `Exact photo: ${base.exact.timeA} at the desk, ${base.exact.timeB} at the dock, so ${Math.max(0, sec(base.exact.timeB) - sec(base.exact.timeA))} s ahead.`
-                  : 'Exact photo: not provided.'
-              } ${
-                base.blur.offsets.length
-                  ? `Blurred photo: ${base.blur.offsets.join(' or ')} s.`
-                  : 'Blurred photo: not provided.'
-              }`,
-            )}
-          </p>
-        </div>
-
-        <div className="sticky-save">
-          <button className="solid" type="submit">
-            Save times
-          </button>
-        </div>
-      </form>
-    )
-  }
-
-  /* ---------------------------------------------------------------- live */
-
   const liveMissing = missingBaseFields(draft)
   const itemOptions = Array.from(
     new Set([
@@ -460,9 +320,7 @@ export function ReviewForm({
           destination: witnessDestination.trim() || null,
         }
       : null
-    next.source = 'live'
     next.extractionMode = base.extractionMode
-    next.start = 'none'
     setSubmitError(null)
     onSave(next)
   }

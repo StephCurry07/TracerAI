@@ -304,6 +304,65 @@ input[type='checkbox'] {
   font-weight: 500;
 }
 
+/* live-only landing */
+.landing-top {
+  align-items: start;
+}
+.landing-top #act {
+  max-width: 68ch;
+}
+#ev .ev-static {
+  display: flex;
+  gap: 11px;
+  align-items: center;
+  min-height: 36px;
+  border-top: 1px solid var(--rule);
+  font-size: 15.5px;
+  color: var(--mut);
+}
+#ev .ev-static:last-child {
+  border-bottom: 1px solid var(--rule);
+}
+.ev-static > span:last-child {
+  margin-left: auto;
+  color: var(--ctl);
+  font-size: 14px;
+}
+.need-dot {
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--ctl);
+  border-radius: 50%;
+  flex: none;
+}
+.landing-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 56px;
+  padding: 30px 0 36px;
+  border-top: 1px solid var(--rule);
+}
+.landing-steps .step-n {
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  color: var(--mut);
+}
+.landing-steps h2 {
+  margin: 6px 0;
+}
+.landing-steps p {
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--mut);
+  max-width: 42ch;
+}
+@media (max-width: 1000px) {
+  .landing-steps {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+}
+
 /* timeline */
 #sc {
   overflow-x: auto;
@@ -1150,4 +1209,500 @@ input[aria-invalid='true'] {
   align-items: center;
   gap: 18px;
   margin-top: 16px;
+}
+
+/* ------------------------------------------------------------------ live color & motion */
+:root {
+  --orb-a: light-dark(rgba(14, 165, 233, 0.2), rgba(56, 189, 248, 0.2));
+  --orb-b: light-dark(rgba(139, 92, 246, 0.15), rgba(168, 85, 247, 0.18));
+  --orb-c: light-dark(rgba(245, 158, 11, 0.13), rgba(251, 146, 60, 0.14));
+  --spot: light-dark(rgba(14, 165, 233, 0.11), rgba(56, 189, 248, 0.13));
+  --sheen: light-dark(rgba(255, 255, 255, 0.36), rgba(255, 255, 255, 0.42));
+}
+::selection {
+  background: color-mix(in srgb, var(--i0) 26%, transparent);
+}
+html {
+  scrollbar-color: color-mix(in srgb, var(--ctl) 65%, transparent) transparent;
+}
+.app-shell {
+  position: relative;
+  isolation: isolate;
+}
+.ambient {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+}
+.ambient .orb {
+  position: absolute;
+  border-radius: 50%;
+  will-change: transform;
+}
+.orb-a {
+  width: 74vmax;
+  height: 74vmax;
+  left: -25vmax;
+  top: -36vmax;
+  background: radial-gradient(circle at 50% 50%, var(--orb-a) 0%, transparent 64%);
+  animation: driftA 26s ease-in-out infinite alternate;
+}
+.orb-b {
+  width: 66vmax;
+  height: 66vmax;
+  right: -26vmax;
+  top: -8vmax;
+  background: radial-gradient(circle at 50% 50%, var(--orb-b) 0%, transparent 64%);
+  animation: driftB 32s ease-in-out infinite alternate;
+}
+.orb-c {
+  width: 68vmax;
+  height: 68vmax;
+  left: 12vmax;
+  bottom: -38vmax;
+  background: radial-gradient(circle at 50% 50%, var(--orb-c) 0%, transparent 64%);
+  animation: driftC 38s ease-in-out infinite alternate;
+}
+@keyframes driftA {
+  from {
+    transform: translate3d(-3%, -2%, 0) scale(1);
+  }
+  to {
+    transform: translate3d(8%, 7%, 0) scale(1.12);
+  }
+}
+@keyframes driftB {
+  from {
+    transform: translate3d(3%, -4%, 0) scale(1.05);
+  }
+  to {
+    transform: translate3d(-8%, 8%, 0) scale(0.94);
+  }
+}
+@keyframes driftC {
+  from {
+    transform: translate3d(-4%, 2%, 0) scale(0.96);
+  }
+  to {
+    transform: translate3d(7%, -8%, 0) scale(1.1);
+  }
+}
+.cursor-glow {
+  position: fixed;
+  left: -360px;
+  top: -360px;
+  width: 720px;
+  height: 720px;
+  border-radius: 50%;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(circle, var(--spot) 0%, transparent 66%);
+  transform: translate3d(72vw, 18vh, 0);
+  will-change: transform;
+  opacity: 0.95;
+}
+
+/* live header pulse + status */
+#mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: linear-gradient(135deg, var(--i0), var(--ok));
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--i0) 48%, transparent);
+  animation: livePulse 2.4s ease-out infinite;
+}
+@keyframes livePulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--i0) 45%, transparent);
+  }
+  70% {
+    box-shadow: 0 0 0 7px transparent;
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+#stat > svg {
+  color: var(--st);
+  filter: drop-shadow(0 0 7px color-mix(in srgb, var(--st) 34%, transparent));
+  animation: statBreath 3s ease-in-out infinite;
+}
+@keyframes statBreath {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 0.82;
+  }
+}
+@supports ((background-clip: text) or (-webkit-background-clip: text)) {
+  #head {
+    background-image: linear-gradient(
+      112deg,
+      var(--ink) 0%,
+      var(--ink) 54%,
+      color-mix(in srgb, var(--i0) 74%, var(--ink)) 78%,
+      color-mix(in srgb, var(--i1) 68%, var(--ink)) 100%
+    );
+    background-size: 190% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    color: transparent;
+    animation: headFlow 14s ease-in-out infinite alternate;
+  }
+}
+@keyframes headFlow {
+  from {
+    background-position: 0% 50%;
+  }
+  to {
+    background-position: 100% 50%;
+  }
+}
+
+/* interactive controls */
+.solid {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background: linear-gradient(
+    118deg,
+    var(--ink) 0%,
+    color-mix(in srgb, var(--ink) 86%, var(--i0)) 55%,
+    color-mix(in srgb, var(--ink) 82%, var(--i1)) 100%
+  );
+  background-size: 180% 100%;
+  transition:
+    background-position 0.45s ease,
+    box-shadow 0.25s ease,
+    transform 0.16s ease,
+    opacity 0.2s ease;
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--ink) 18%, transparent);
+}
+.solid:hover:not(:disabled) {
+  opacity: 1;
+  background-position: 100% 0;
+  box-shadow:
+    0 8px 24px color-mix(in srgb, var(--i0) 26%, transparent),
+    0 2px 8px color-mix(in srgb, var(--i1) 16%, transparent);
+  transform: translateY(-1px);
+}
+.solid:active:not(:disabled) {
+  transform: translateY(1px) scale(0.995);
+  box-shadow: none;
+}
+.solid::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    110deg,
+    transparent 25%,
+    var(--sheen) 48%,
+    transparent 70%
+  );
+  transform: translateX(-120%);
+  transition: transform 0.65s ease;
+  pointer-events: none;
+}
+.solid:hover:not(:disabled)::after {
+  transform: translateX(120%);
+}
+.solid:disabled {
+  box-shadow: none;
+}
+.tx {
+  transition:
+    color 0.2s ease,
+    text-decoration-color 0.2s ease,
+    text-decoration-thickness 0.2s ease;
+}
+.tx:hover:not(:disabled) {
+  text-decoration-color: var(--i0);
+}
+#th {
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.25s ease;
+}
+#th:hover {
+  border-color: var(--ctl);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--i0) 10%, transparent);
+}
+#th label {
+  transition:
+    background 0.22s ease,
+    color 0.22s ease;
+}
+#th label:has(:checked) {
+  background: linear-gradient(
+    135deg,
+    var(--ink),
+    color-mix(in srgb, var(--ink) 82%, var(--i0))
+  );
+}
+
+/* landing */
+.landing-steps > div {
+  animation: rise 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.landing-steps > div:nth-child(2) {
+  animation-delay: 0.07s;
+}
+.landing-steps > div:nth-child(3) {
+  animation-delay: 0.14s;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+.need-dot {
+  border-color: var(--i0);
+  background: color-mix(in srgb, var(--i0) 18%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--i0) 8%, transparent);
+  animation: dotGlow 3.2s ease-in-out infinite alternate;
+}
+.ev-static:nth-of-type(3) .need-dot {
+  border-color: var(--i1);
+  background: color-mix(in srgb, var(--i1) 16%, transparent);
+  animation-delay: 0.5s;
+}
+.ev-static:nth-of-type(4) .need-dot {
+  border-color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 14%, transparent);
+  animation-delay: 1s;
+}
+.ev-static:nth-of-type(5) .need-dot {
+  border-color: var(--red);
+  background: color-mix(in srgb, var(--red) 12%, transparent);
+  animation-delay: 1.5s;
+}
+@keyframes dotGlow {
+  from {
+    box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 6%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0 5px color-mix(in srgb, currentColor 2%, transparent);
+  }
+}
+
+/* timeline */
+.strip {
+  overflow: hidden;
+}
+.strip::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    100deg,
+    transparent 18%,
+    color-mix(in srgb, var(--i0) 8%, transparent) 42%,
+    color-mix(in srgb, var(--i1) 6%, transparent) 55%,
+    transparent 82%
+  );
+  transform: translateX(-100%);
+  animation: bandFlow 20s ease-in-out infinite;
+  pointer-events: none;
+  will-change: transform;
+}
+@keyframes bandFlow {
+  0% {
+    transform: translateX(-100%);
+  }
+  55%,
+  100% {
+    transform: translateX(100%);
+  }
+}
+.fr .ph {
+  transition:
+    transform 0.22s ease,
+    box-shadow 0.22s ease;
+}
+.fr:hover .ph {
+  transform: translateY(-2px) scale(1.015);
+  box-shadow: 0 10px 24px color-mix(in srgb, var(--ink) 14%, transparent);
+}
+.fr img {
+  transition: transform 0.35s ease;
+}
+.fr:hover img {
+  transform: scale(1.035);
+}
+.pc {
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--st) 34%, transparent));
+}
+.stops {
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--ink) 8%, transparent);
+}
+.stops button {
+  transition:
+    background 0.18s ease,
+    color 0.18s ease,
+    box-shadow 0.18s ease;
+}
+.stops [aria-pressed='true'],
+.stops [aria-pressed='true']:hover {
+  background: linear-gradient(
+    135deg,
+    var(--ink),
+    color-mix(in srgb, var(--ink) 82%, var(--i0))
+  );
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--i0) 25%, transparent),
+    0 4px 14px color-mix(in srgb, var(--i0) 18%, transparent);
+}
+
+/* results + table */
+tbody tr {
+  transition: background-color 0.2s ease;
+}
+tbody tr:hover {
+  background: color-mix(in srgb, var(--hover) 62%, transparent);
+}
+.c {
+  transition:
+    background-color 0.18s ease,
+    box-shadow 0.22s ease;
+}
+.c:hover {
+  background: color-mix(in srgb, var(--band) 82%, var(--i0) 7%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--i0) 14%, transparent);
+}
+.c[aria-pressed='true'] {
+  box-shadow: inset 0 0 24px color-mix(in srgb, var(--i0) 10%, transparent);
+}
+.why-panel {
+  background: linear-gradient(
+    100deg,
+    color-mix(in srgb, var(--band) 88%, var(--i0) 12%),
+    var(--band)
+  );
+  border-left-color: var(--i0);
+}
+.review-banner.ok {
+  background: linear-gradient(
+    100deg,
+    color-mix(in srgb, var(--band) 88%, var(--ok) 12%),
+    var(--band)
+  );
+}
+.review-banner.need {
+  background: linear-gradient(
+    100deg,
+    color-mix(in srgb, var(--band) 90%, var(--red) 10%),
+    var(--band)
+  );
+}
+.mode-badge {
+  background: linear-gradient(
+    120deg,
+    color-mix(in srgb, var(--band) 88%, var(--i0) 12%),
+    var(--band)
+  );
+}
+
+/* drawers + review */
+dialog {
+  box-shadow: -28px 0 80px rgba(0, 0, 0, 0.22);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--bg) 94%, var(--i0) 6%),
+    var(--bg) 180px
+  );
+}
+dialog::backdrop {
+  background: rgba(4, 8, 16, 0.46);
+  backdrop-filter: blur(3px);
+}
+dialog[open] {
+  animation: sh 0.26s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+dialog[open]::backdrop {
+  animation: backdropIn 0.25s ease-out;
+}
+@keyframes backdropIn {
+  from {
+    opacity: 0;
+  }
+}
+.rec {
+  transition: background-color 0.2s ease;
+}
+.rec.hit {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--band) 86%, var(--i0) 14%),
+    var(--band)
+  );
+}
+.sticky-save {
+  background: color-mix(in srgb, var(--bg) 97%, transparent);
+  backdrop-filter: blur(12px);
+}
+.dropzone {
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.25s ease;
+}
+.dropzone:hover {
+  border-color: var(--ctl);
+}
+.dropzone.drag {
+  border-color: var(--i0);
+  background: color-mix(in srgb, var(--band) 82%, var(--i0) 10%);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--i0) 18%, transparent);
+}
+.file-row img {
+  transition: transform 0.25s ease;
+}
+.file-row:hover img {
+  transform: scale(1.04);
+}
+.pick {
+  transition:
+    background 0.18s ease,
+    border-color 0.18s ease,
+    color 0.18s ease;
+}
+.pick:hover {
+  border-color: var(--i0);
+  background: color-mix(in srgb, var(--hover) 82%, var(--i0) 8%);
+}
+@media (pointer: coarse) {
+  .cursor-glow {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ambient .orb,
+  .strip::after,
+  .need-dot {
+    animation: none !important;
+  }
+  .cursor-glow {
+    display: none;
+  }
+  #head {
+    background-image: none;
+    -webkit-text-fill-color: currentColor;
+    color: var(--ink);
+  }
 }

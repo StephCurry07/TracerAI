@@ -9,8 +9,8 @@ Read [PRD.md](PRD.md) for the product journey, [TECHNICAL_ARCHITECTURE.md](TECHN
 | Path | Purpose |
 |---|---|
 | `backend/` | FastAPI service: contract models, deterministic solver, extraction adapters and cache, grounded explanations, pytest suite |
-| `frontend/` | React + TypeScript + Vite investigation workspace rebuilt to the dense `TracerAI-UI-v2` reference design (timeline, scenario table, upload/review drawers, light/dark themes) with a `/api` proxy to port 8000 (`TRACER_API_PORT` overrides) |
-| `fixtures/` | Seven shared request/response cases used by tests and sample replay |
+| `frontend/` | React + TypeScript + Vite live-only investigation workspace rebuilt to the dense `TracerAI-UI-v2` reference design (timeline, scenario table, upload/review drawers, light/dark themes, lightweight ambient color and motion effects) with a `/api` proxy to port 8000 (`TRACER_API_PORT` overrides) |
+| `fixtures/` | Seven shared request/response cases used by backend tests and API contract checks |
 | `data/` | Synthetic camera test scenes (`Scene-1`..`Scene-3`, A1/A2 desk and B1/B2 dock stills) for live extraction demos |
 | `*.md` | Product, architecture, frontend and contributor documentation |
 
@@ -18,7 +18,7 @@ Read [PRD.md](PRD.md) for the product journey, [TECHNICAL_ARCHITECTURE.md](TECHN
 
 - Python 3.13 (3.12+ should work)
 - Node.js 20+ and npm
-- Optional: an OpenAI-compatible multimodal chat completions endpoint for model extraction and validated explanations. No key is required for the default local extraction path on the synthetic stills (OpenCV geometry + RapidOCR); sample fixtures, cached extractions and deterministic template explanations also work offline.
+- Optional: an OpenAI-compatible multimodal chat completions endpoint for model extraction and validated explanations. No key is required for the default local extraction path on the synthetic stills (OpenCV geometry + RapidOCR); cached extractions and deterministic template explanations also work offline.
 
 ## Backend setup
 
@@ -128,9 +128,7 @@ npm run build
 npm run lint
 ```
 
-The UI is rebuilt to match the dense `TracerAI-UI-v2` reference: header with Venue 1 / Venue 2 / Live upload tabs and theme switcher, status/headline answer panel, clock-evidence radios and volunteer checkbox, full-width reconstruction timeline with draggable dock strip and replay, “All scenarios” table, “How this one adds up” arithmetic, and a right-side review drawer. It uses bundled Fira Sans and supports light/dark/system themes.
-
-Sample Venue 1 and Venue 2 are presets from the reference design; solves and “Why this verdict?” explanations are fetched from `/api/solve` and `/api/explain` (the initial Venue 1 response is seeded from `fixtures/ambiguous.json` for first paint). Live mode is wired end to end:
+The UI is rebuilt to match the dense `TracerAI-UI-v2` reference and is live-only: there are no sample venues, preset datasets or bundled sample stills. It opens on an upload landing screen with a checklist and three-step guide; the workspace appears after the first upload. The header shows the live pulse and mode label (`Live workspace`, `Live extraction`, `Cached extraction`, `Manual entry`), Upload stills, Undo, Review stills, Reset and the theme switcher. It uses bundled Fira Sans, supports light/dark/system themes, and adds lightweight theme-aware ambient color, cursor glow, animated live/status accents, a gradient headline, button sheen and timeline/hover motion using compositor-friendly transforms and opacity with `prefers-reduced-motion` support. Every solve and “Why this verdict?” explanation is fetched from `/api/solve` and `/api/explain`; the initial screen has no seeded solve. Live mode is wired end to end:
 
 - **Upload stills** accepts drag/drop or file selection, auto-assigns two desk and two dock roles from A1/A2/B1/B2 names (roles remain editable), supports optional Flash A/B frames and witness text, posts to `/api/extract`, and opens the review sheet. With the default local extractor the `data/Scene-*` stills extract without a key; the first OCR request can take a few seconds. A `503` offers manual entry instead of inventing observations.
 - **Review live evidence** shows each source thumbnail beside editable times, markings, destinations, required inventory-item confirmation with quick picks, target required destination/item, travel bounds, base clock offsets, optional blurred/exact calibration and volunteer references. Inventory mapping is never inferred from destination; incomplete drafts save and show `INCOMPLETE` with advice withheld.
@@ -140,7 +138,7 @@ The backend `DEV_A.md` and `DEV_B.md` handoff notes document the shared solver s
 
 ## Fixtures and acceptance checks
 
-The shared fixtures are unchanged and drive the backend tests:
+The shared fixtures are unchanged and drive the backend tests and API contract checks; the frontend does not import fixtures or bundle sample data:
 
 | Fixture | Feasible / assignments | Expected |
 |---|---|---|

@@ -14,13 +14,9 @@ import type {
 } from '@/api/contracts'
 
 export type CalMode = 'none' | 'blur' | 'exact'
-export type VenueKey = 'venue1' | 'venue2' | 'live'
 export type ExtractionMode = 'live' | 'cached' | 'manual'
 
 export interface CaseData {
-  key: VenueKey
-  name: string
-  note: string
   departures: Departure[]
   arrivals: Arrival[]
   target: Target
@@ -29,9 +25,7 @@ export interface CaseData {
   witness: Witness | null
   blur: Calibration
   exact: Calibration
-  start: CalMode
   images: Record<string, string>
-  source: 'sample' | 'live'
   extractionMode: ExtractionMode | null
 }
 
@@ -42,7 +36,6 @@ export interface Sim {
 }
 
 export interface ViewState {
-  key: VenueKey
   base: CaseData
   cal: CalMode
   wit: boolean
@@ -67,71 +60,24 @@ export interface MissingField {
 }
 
 export const N = '\u00a0'
-export const SAMPLE_KEYS = ['venue1', 'venue2'] as const
-
-const stills = (ids: readonly string[]): Record<string, string> =>
-  Object.fromEntries(ids.map((id) => [id, `/stills/${id}.webp`]))
-
-export const VENUES: Record<'venue1' | 'venue2', CaseData> = {
-  venue1: {
-    key: 'venue1',
-    name: 'Venue 1',
-    note: 'HackOrbit brief',
-    departures: [
-      { id: 'E01', time: '16:02:10', marking: 'circle', item: 'projector' },
-      { id: 'E02', time: '16:02:14', marking: 'stripes', item: 'mixer' },
-    ],
-    arrivals: [
-      { id: 'E03', time: '16:02:23', destination: 'north', marking: null },
-      { id: 'E04', time: '16:02:26', destination: 'south', marking: null },
-    ],
-    target: { destination: 'north', requiredItem: 'projector' },
-    travel: { id: 'E05', min: 4, max: 11 },
-    clock: { id: 'E06', offsets: [5, 6, 7] },
-    witness: {
-      id: 'E07',
-      text: 'I think the stripes went north.',
-      marking: 'stripes',
-      destination: 'north',
-    },
-    blur: { id: 'E08', offsets: [6, 7] },
-    exact: { id: 'E08', offsets: [7], timeA: '16:03:00', timeB: '16:03:07' },
-    start: 'none',
-    images: stills(['E01', 'E02', 'E03', 'E04']),
-    source: 'sample',
-    extractionMode: null,
-  },
-  venue2: {
-    key: 'venue2',
-    name: 'Venue 2',
-    note: 'Synthetic',
-    departures: [
-      { id: 'E01', time: '18:40:10', marking: 'star', item: 'mixer' },
-      { id: 'E02', time: '18:40:14', marking: 'triangle', item: 'projector' },
-    ],
-    arrivals: [
-      { id: 'E03', time: '18:40:23', destination: 'east', marking: null },
-      { id: 'E04', time: '18:40:26', destination: 'west', marking: null },
-    ],
-    target: { destination: 'east', requiredItem: 'projector' },
-    travel: { id: 'E05', min: 4, max: 11 },
-    clock: { id: 'E06', offsets: [5, 6, 7] },
-    witness: null,
-    blur: { id: 'E08', offsets: [6, 7] },
-    exact: { id: 'E08', offsets: [7], timeA: '18:41:00', timeB: '18:41:07' },
-    start: 'exact',
-    images: {},
-    source: 'sample',
-    extractionMode: null,
-  },
-}
 
 export function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T
 }
 
-export function cloneVenue(key: 'venue1' | 'venue2'): CaseData {
-  return clone(VENUES[key])
+export function emptyCase(): CaseData {
+  return {
+    departures: [],
+    arrivals: [],
+    target: { destination: '', requiredItem: '' },
+    travel: { id: 'E05', min: 4, max: 11 },
+    clock: { id: 'E06', offsets: [5, 6, 7] },
+    witness: null,
+    blur: { id: 'E08', offsets: [] },
+    exact: { id: 'E08', offsets: [] },
+    images: {},
+    extractionMode: null,
+  }
 }
 
 export function calibrationAvailable(base: CaseData, mode: CalMode): boolean {
@@ -145,25 +91,22 @@ export function calibrationAvailable(base: CaseData, mode: CalMode): boolean {
 }
 
 export function createView(
-  key: VenueKey,
   base: CaseData,
   opts?: { start?: CalMode; k?: number; o?: number },
 ): ViewState {
-  const requested = opts?.start ?? base.start
+  const requested = opts?.start ?? 'none'
   const cal = calibrationAvailable(base, requested) ? requested : 'none'
   const firstOffset = base.clock.offsets[0] ?? 5
-  const defaultK = key === 'venue1' ? 1 : 0
-  const defaultO = key === 'venue1' ? 5 : key === 'venue2' ? 7 : firstOffset
   const o =
-    opts?.o ??
-    (base.clock.offsets.includes(defaultO) ? defaultO : firstOffset)
+    opts?.o !== undefined && base.clock.offsets.includes(opts.o)
+      ? opts.o
+      : firstOffset
   return {
-    key,
     base,
     cal,
     wit: false,
     sim: null,
-    k: opts?.k ?? defaultK,
+    k: opts?.k ?? 0,
     o,
     rev: 1,
   }
@@ -181,7 +124,6 @@ export function lim(s: ViewState): Sim {
 
 export function serializeView(s: ViewState): string {
   return JSON.stringify({
-    key: s.key,
     base: s.base,
     cal: s.cal,
     wit: s.wit,
@@ -273,8 +215,6 @@ export const nv = (s: string): string =>
   s.replace(/(\d) s\b/g, `$1${N}s`)
 
 export const van = (a: Arrival): string => `${a.destination} van`
-export const van0 = (r: Departure | Arrival): string =>
-  'destination' in r ? van(r) : `${r.item || r.marking || 'desk'} still`
 
 export const parseOffsetList = (text: string): number[] | null => {
   const parts = text
@@ -717,9 +657,6 @@ export function caseFromExtraction(
       : null
 
   return {
-    key: 'live',
-    name: 'Live upload',
-    note: '',
     departures,
     arrivals,
     target: {
@@ -731,9 +668,7 @@ export function caseFromExtraction(
     witness,
     blur: { id: 'E08', offsets: [] },
     exact,
-    start: 'none',
     images,
-    source: 'live',
     extractionMode: response.mode,
   }
 }
@@ -758,9 +693,6 @@ export function caseManual(
       marking: null,
     }))
   return {
-    key: 'live',
-    name: 'Live upload',
-    note: '',
     departures,
     arrivals,
     target: { destination: '', requiredItem: '' },
@@ -776,24 +708,19 @@ export function caseManual(
       : null,
     blur: { id: 'E08', offsets: [] },
     exact: { id: 'E08', offsets: [] },
-    start: 'none',
     images,
-    source: 'live',
     extractionMode: 'manual',
   }
 }
 
 export function modeLabel(base: CaseData): string {
-  if (base.source === 'sample') return 'Sample data'
   if (base.extractionMode === 'cached') return 'Cached extraction'
   if (base.extractionMode === 'manual') return 'Manual entry'
-  return 'Live extraction'
+  if (base.extractionMode === 'live') return 'Live extraction'
+  return 'Live workspace'
 }
 
 export function footerText(base: CaseData): string {
-  if (base.key === 'venue1')
-    return 'Stills from HackOrbit problem statement 04. Routes are possible reconstructions.'
-  if (base.key === 'venue2')
-    return 'Venue 2 is synthetic, with sample times and no stills.'
+  if (!base.extractionMode) return 'Upload stills to start a live investigation.'
   return 'Uploaded stills. Routes are possible reconstructions.'
 }
