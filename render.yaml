@@ -39,7 +39,7 @@ services:
   - type: web
     name: tracerai-frontend
     runtime: static
-    plan: starter
+    plan: free
     rootDir: frontend
     buildCommand: npm ci && npm run build
     staticPublishPath: ./dist
@@ -52,5 +52,4 @@ services:
     autoDeployTrigger: commit
 
 previews:
-  generation: automatic
-  expireAfterDays: 7
+  generation: off
