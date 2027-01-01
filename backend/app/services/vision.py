@@ -204,6 +204,19 @@ def _comparable(value: object) -> str | None:
     return text or None
 
 
+class UnavailableReader:
+    """A second reader that cannot run: its absence is reported, not raised."""
+
+    def __init__(self, name: str, reason: str) -> None:
+        self.name = name
+        self.reason = reason
+
+    def extract(
+        self, frames: Sequence[UploadedFrame]
+    ) -> Mapping[str, Mapping[str, object]]:
+        raise ExtractionUnavailable(self.reason)
+
+
 class ConsensusVisionAdapter:
     """Two readers per still; a field is accepted only when they agree.
 
@@ -297,7 +310,14 @@ def build_vision_adapter(env: Mapping[str, str] | None = None) -> VisionAdapter:
 
     crosscheck = (values.get("TRACER_VISION_CROSSCHECK") or "").strip().lower()
     if crosscheck not in {"", "null", "none", "off"} and crosscheck != provider:
-        primary = ConsensusVisionAdapter(primary, _build_one(values, crosscheck))
+        try:
+            second = _build_one(values, crosscheck)
+        except ExtractionUnavailable as error:
+            # A cross-check is an enhancement, not a requirement. Without its key
+            # the first reader still works; the note per observation says the
+            # second opinion never ran instead of failing the whole upload.
+            second = UnavailableReader(crosscheck, str(error))
+        primary = ConsensusVisionAdapter(primary, second)
 
     fallback = (values.get("TRACER_VISION_FALLBACK") or "").strip().lower()
     if fallback in {"", "null", "none", "off"} or fallback == provider:

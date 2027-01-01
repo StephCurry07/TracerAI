@@ -134,3 +134,34 @@ def test_a_low_confidence_clock_is_treated_as_unreadable() -> None:
     adapter = ClassicalVisionAdapter(ocr=StubEngine("16:02:1O", MIN_TEXT_SCORE - 0.2))
 
     assert adapter._read_clock(None) is None
+
+
+def test_a_cross_check_without_a_key_degrades_to_a_note() -> None:
+    """Gemini is the only reader that can be unavailable; OCR needs no key."""
+    from app.services.vision import build_vision_adapter
+
+    adapter = build_vision_adapter(
+        {
+            "TRACER_VISION_PROVIDER": "classical",
+            "TRACER_VISION_CROSSCHECK": "gemini",
+            # No TRACER_VISION_API_KEY, so the second opinion cannot run.
+        }
+    )
+
+    # Building must succeed: the operator still gets OCR readings with a note.
+    assert adapter.name == "classical+gemini"
+
+    import cv2
+    import numpy as np
+
+    ok, buffer = cv2.imencode(".jpg", np.full((200, 300, 3), 210, dtype=np.uint8))
+    assert ok
+    blank = UploadedFrame(
+        entry=ManifestEntry(id="E01", role="desk"),
+        filename="A1.jpg",
+        content=buffer.tobytes(),
+    )
+
+    result = dict(adapter.extract([blank])["E01"])
+    assert "cross-check did not run" in (result.get("reviewNote") or "")
+    assert "TRACER_VISION_API_KEY" in (result.get("reviewNote") or "")
