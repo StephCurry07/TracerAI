@@ -47,7 +47,11 @@ def get_extraction_cache() -> ExtractionCache:
 
 def get_vision_adapter() -> VisionAdapter:
     """Resolved per request so a missing provider fails on call, not on import."""
-    return build_vision_adapter()
+    try:
+        return build_vision_adapter()
+    except ExtractionUnavailable as error:
+        # A misconfigured provider is a 503 ("extract manually"), never a 500.
+        raise HTTPException(status_code=503, detail=str(error)) from error
 
 
 def _unprocessable(field: str, message: str) -> HTTPException:

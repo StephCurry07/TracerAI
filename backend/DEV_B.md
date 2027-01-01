@@ -50,16 +50,44 @@ shared app exists.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `TRACER_VISION_PROVIDER` | `null` | Vision adapter selector; `null` answers 503 and offers manual entry |
-| `TRACER_VISION_MODEL` | — | Provider model id |
-| `TRACER_VISION_API_KEY` | — | Provider credential |
-| `TRACER_VISION_BASE_URL` | — | Optional gateway endpoint |
+| `TRACER_VISION_PROVIDER` | `null` | `null` answers 503 and offers manual entry; `openai` selects the OpenAI-compatible adapter |
+| `TRACER_VISION_MODEL` | `gpt-4o-mini` | Any multimodal model id |
+| `TRACER_VISION_API_KEY` | — | Provider credential. Omit only for a loopback endpoint (Ollama, vLLM) |
+| `TRACER_VISION_BASE_URL` | `https://api.openai.com/v1` | Point it at Mistral, Groq, OpenRouter, Ollama, vLLM |
+| `TRACER_VISION_JSON_MODE` | `1` | Set `0` for a provider that rejects `response_format` |
 | `TRACER_NARRATOR_PROVIDER` | `null` | Claim-selection adapter; `null` renders the template |
 | `TRACER_NARRATOR_MODEL` | — | Provider model id |
 | `TRACER_NARRATOR_API_KEY` | — | Provider credential |
 
 A local `.claude/settings.json` holds a provider credential on this machine. It
 is git-ignored — keep it out of commits, screenshots and the demo video.
+
+## Live extraction
+
+`app/services/vision_openai.py` sends **one still per request** to
+`{TRACER_VISION_BASE_URL}/chat/completions`, image as a base64 data URL,
+`temperature: 0`. One frame per call means a confused answer cannot shift ids
+between files. `normalize_record` still decides what a record may contain, so an
+invented dock marking, a destination on a desk frame or `"around four"` as a time
+cannot reach the screen — they become `null` and `needsReview`.
+
+```bash
+cd backend
+TRACER_VISION_PROVIDER=openai \
+TRACER_VISION_MODEL=gpt-4o-mini \
+TRACER_VISION_API_KEY=sk-... \
+  python -m uvicorn app.main:app --reload --port 8001
+```
+
+The prompt asks for `null` whenever a value is not visible. That is a review
+task; an invented timestamp is a wrong recall decision.
+
+Deliberate failure modes, all `503` with "enter the observations manually" and
+never a guessed observation: missing key on a remote endpoint, unknown provider
+name, provider error status, unreachable host, non-JSON answer, unreadable JSON.
+
+`tests/test_vision_openai.py` covers all of them offline through
+`httpx.MockTransport`, including an in-process call to the real route.
 
 ## Contract facts confirmed against the seven fixtures
 

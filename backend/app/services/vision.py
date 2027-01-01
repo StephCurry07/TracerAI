@@ -5,10 +5,13 @@ never depend on a provider and the demo can run with no model at all.
 
 Environment (backend only, never in the browser):
 
-    TRACER_VISION_PROVIDER   "null" (default) | adapter name
+    TRACER_VISION_PROVIDER   "null" (default) | "openai" for any OpenAI-compatible endpoint
     TRACER_VISION_MODEL      provider model identifier
-    TRACER_VISION_API_KEY    provider credential
+    TRACER_VISION_API_KEY    provider credential (omit only for a loopback endpoint)
     TRACER_VISION_BASE_URL   optional self-hosted or gateway endpoint
+
+The OpenAI-compatible adapter lives in ``vision_openai.py``; it is imported only
+when it is selected, so the rest of the suite needs no network and no key.
 
 With no provider configured the route answers 503 and the operator is offered
 manual entry — the honest behaviour, and the one that keeps the demo alive.
@@ -137,13 +140,33 @@ def normalize_record(
     )
 
 
+#: Provider names that share the OpenAI chat-completions shape.
+_OPENAI_COMPATIBLE = {
+    "openai",
+    "openai-compatible",
+    "compatible",
+    "groq",
+    "openrouter",
+    "mistral",
+    "ollama",
+    "vllm",
+}
+
+
 def build_vision_adapter(env: Mapping[str, str] | None = None) -> VisionAdapter:
-    """Select an adapter from the environment. Unwired providers fail closed."""
+    """Select an adapter from the environment. Unknown providers fail closed."""
     values = os.environ if env is None else env
     provider = (values.get("TRACER_VISION_PROVIDER") or "null").strip().lower()
     if provider in {"", "null", "none", "off"}:
         return NullVisionAdapter()
+    if provider in _OPENAI_COMPATIBLE:
+        # Imported here, not at module import time: the adapter is optional and
+        # the rest of the suite must run with no provider configured.
+        from app.services.vision_openai import OpenAICompatibleVisionAdapter
+
+        return OpenAICompatibleVisionAdapter.from_env(values)
     raise ExtractionUnavailable(
-        f"Vision provider {provider!r} is configured but not wired yet (CP3). "
-        "The route refuses to guess until the adapter lands."
+        f"Vision provider {provider!r} is not supported. Set "
+        "TRACER_VISION_PROVIDER=openai for any OpenAI-compatible endpoint, or "
+        "leave it unset and enter the observations manually."
     )
