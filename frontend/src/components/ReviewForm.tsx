@@ -47,6 +47,8 @@ export function ReviewForm({
     provider: string
     model: string | null
     fallback: string | null
+    lastReader: string | null
+    lastFallbackReason: string | null
   } | null>(null)
 
   useEffect(() => {
@@ -64,10 +66,16 @@ export function ReviewForm({
     }
   }, [])
 
+  // Prefer what actually answered over what is merely configured: a fallback
+  // must never be able to pass for the model.
   const readerLabel = reader
-    ? `${reader.provider}${reader.model ? ` · ${reader.model}` : ''}${
-        reader.fallback ? ` · fallback ${reader.fallback}` : ''
-      }`
+    ? reader.lastReader
+      ? `${reader.lastReader}${
+          reader.lastFallbackReason ? ` (after ${reader.lastFallbackReason})` : ''
+        }`
+      : `${reader.provider}${reader.model ? ` · ${reader.model}` : ''}${
+          reader.fallback ? ` · fallback ${reader.fallback}` : ''
+        }`
     : null
   const [clockText, setClockText] = useState(
     base.clock.offsets.join(', '),

@@ -270,7 +270,13 @@ export function UploadForm({
           disabled={Boolean(roleError) || busy}
           onClick={() => void handleExtract()}
         >
-          {busy ? 'Reading stills…' : 'Extract & review'}
+          {busy ? (
+            <>
+              <span className="spinner" aria-hidden="true" /> Reading stills…
+            </>
+          ) : (
+            'Extract & review'
+          )}
         </button>
       </div>
       {busy ? (

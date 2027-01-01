@@ -143,6 +143,26 @@ h2 {
   color: var(--ink);
   border-color: var(--ink);
 }
+
+/* Extraction in progress: a quiet spinner. The global reduced-motion rule below
+   turns the animation off, leaving a static ring. */
+.spinner {
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  margin-right: 0.5em;
+  vertical-align: -0.1em;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: spin 700ms linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

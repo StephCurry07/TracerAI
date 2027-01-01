@@ -31,6 +31,7 @@ from app.services.vision_settings import (
     VisionSettings,
     clear_runtime as clear_vision_runtime,
     effective_env,
+    record_reader,
     runtime as vision_runtime,
     set_runtime,
     status as vision_status,
@@ -153,6 +154,9 @@ async def extract(
     if missing_indices:
         if vision_adapter is None:
             raise HTTPException(status_code=503, detail=UNAVAILABLE_DETAIL)
+        # Name the reader about to run. A fallback overwrites this with the one
+        # that actually answered, so the log and the screen cannot disagree.
+        record_reader(getattr(vision_adapter, "name", "unknown"))
         for index in missing_indices:
             frame = frames[index]
             try:
@@ -171,6 +175,16 @@ async def extract(
             except OSError as exc:
                 logger.warning("Extraction cache write failed: %s", exc)
             observations_by_index[index] = normalized
+
+    if missing_indices:
+        reported = vision_status()
+        reason = reported.get("lastFallbackReason")
+        logger.info(
+            "extract: %d still(s) read by %s%s",
+            len(missing_indices),
+            reported.get("lastReader") or "unknown",
+            f" (fallback: {reason})" if reason else "",
+        )
 
     observations = [observations_by_index[index] for index in range(len(frames))]
 
