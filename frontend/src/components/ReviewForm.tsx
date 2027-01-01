@@ -43,6 +43,34 @@ export function ReviewForm({
   const [draft, setDraft] = useState<CaseData>(() => clone(base))
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [submitError, setSubmitError] = useState<string | null>(null)
+  // Which reader the backend is actually configured with. Fetched rather than
+  // assumed: this screen used to claim "OpenCV" whatever provider was set.
+  const [reader, setReader] = useState<{
+    provider: string
+    model: string | null
+    fallback: string | null
+  } | null>(null)
+
+  useEffect(() => {
+    let alive = true
+    fetch('/api/extract/provider')
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        if (alive && data && typeof data.provider === 'string') setReader(data)
+      })
+      .catch(() => {
+        if (alive) setReader(null)
+      })
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  const readerLabel = reader
+    ? `${reader.provider}${reader.model ? ` · ${reader.model}` : ''}${
+        reader.fallback ? ` · fallback ${reader.fallback}` : ''
+      }`
+    : null
   const [clockText, setClockText] = useState(
     base.clock.offsets.join(', '),
   )
@@ -469,7 +497,9 @@ export function ReviewForm({
             ? 'Replay from the extraction cache'
             : base.extractionMode === 'manual'
               ? 'Extraction skipped — fill from the stills'
-              : 'Local OpenCV/RapidOCR extraction'}
+              : readerLabel
+                ? `Read by ${readerLabel}`
+                : 'Read by the configured reader'}
         </span>
       </div>
       <p className="m review-intro">

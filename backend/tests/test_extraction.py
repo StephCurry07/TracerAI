@@ -209,11 +209,37 @@ def test_dependency_factories_follow_environment(monkeypatch: pytest.MonkeyPatch
 
     monkeypatch.setenv("TRACER_LLM_API_KEY", "test-key")
     monkeypatch.setenv("TRACER_LLM_MODEL", "test-model")
-    assert isinstance(get_vision_adapter(), OpenAICompatibleVisionAdapter)
+    # LLM credentials must never choose the camera reader: a Gemini key left in
+    # the environment has to stay out of api.openai.com.
+    assert get_vision_adapter().name == "classical"
     assert isinstance(get_witness_adapter(), OpenAICompatibleWitnessAdapter)
     from app.explanation.llm_adapter import OpenAICompatibleExplanationAdapter
 
     assert isinstance(get_explanation_adapter(), OpenAICompatibleExplanationAdapter)
+
+
+def test_llm_variables_never_select_the_camera_reader(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("TRACER_VISION_PROVIDER", raising=False)
+    monkeypatch.setenv("TRACER_LLM_API_KEY", "a-gemini-key")
+    monkeypatch.setenv("TRACER_LLM_MODEL", "gemini-3.5-flash-lite")
+
+    adapter = get_vision_adapter()
+
+    assert adapter is not None
+    assert adapter.name == "classical"
+
+
+def test_gemini_is_selected_by_name_through_the_dependency(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("TRACER_VISION_PROVIDER", "gemini")
+    monkeypatch.setenv("TRACER_VISION_MODEL", "gemini-3.5-flash-lite")
+    monkeypatch.setenv("TRACER_VISION_API_KEY", "key")
+
+    adapter = get_vision_adapter()
+
+    assert isinstance(adapter, ServiceVisionAdapter)
+    assert adapter.name == "gemini+classical"
 
 
 def test_explicit_vision_provider_selection(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -226,7 +252,12 @@ def test_explicit_vision_provider_selection(monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setenv("TRACER_VISION_API_KEY", "test-key")
     compatible = get_vision_adapter()
     assert isinstance(compatible, ServiceVisionAdapter)
-    assert compatible.name == "openai-compatible"
+    # A model reader carries the no-model reader behind it unless told otherwise.
+    assert compatible.name == "openai-compatible+classical"
+
+    monkeypatch.setenv("TRACER_VISION_FALLBACK", "off")
+    assert get_vision_adapter().name == "openai-compatible"
+    monkeypatch.delenv("TRACER_VISION_FALLBACK")
 
     monkeypatch.setenv("TRACER_VISION_PROVIDER", "unknown-provider")
     with pytest.raises(HTTPException) as error:

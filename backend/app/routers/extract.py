@@ -1,10 +1,12 @@
 import hashlib
 import json
 import logging
-from typing import Annotated, Sequence
+import os
+from dataclasses import replace
+from typing import Annotated, Literal, Sequence
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from app.adapters.vision import SourceFrame, VisionAdapter, normalize_observation
 from app.adapters.witness import WitnessAdapter, parse_witness_text
@@ -20,6 +22,18 @@ from app.schemas.extraction import (
     ManifestEntry,
     Observation,
     WitnessExtraction,
+)
+from app.services.vision import (
+    ExtractionUnavailable,
+    build_vision_adapter as build_service_vision_adapter,
+)
+from app.services.vision_settings import (
+    VisionSettings,
+    clear_runtime as clear_vision_runtime,
+    effective_env,
+    runtime as vision_runtime,
+    set_runtime,
+    status as vision_status,
 )
 
 logger = logging.getLogger(__name__)
@@ -230,3 +244,85 @@ async def extract(
 
     mode = "cached" if all_cached and not witness_model_live else "live"
     return ExtractionResponse(observations=observations, witness=witness_result, mode=mode)
+
+
+class VisionStatus(BaseModel):
+    """What a screen may show about the reader. Never the credential."""
+
+    provider: str
+    model: str | None = None
+    baseUrl: str | None = None
+    hasKey: bool = False
+    keySource: Literal["ui", "env", "none"] = "none"
+    fallback: str | None = None
+    lastReader: str | None = None
+    lastFallbackReason: str | None = None
+
+
+class VisionSettingsIn(BaseModel):
+    """One edit from the settings panel. ``apiKey`` is written, never read back."""
+
+    provider: str
+    model: str | None = None
+    apiKey: str | None = None
+    baseUrl: str | None = None
+    fallback: str | None = None
+
+
+@router.get(
+    "/extract/provider",
+    response_model=VisionStatus,
+    summary="Which camera reader is configured",
+    description=(
+        "The reader `/api/extract` uses right now, whether a key is present and "
+        "where it came from, and which fallback is behind it. Never the key."
+    ),
+)
+def vision_provider() -> VisionStatus:
+    return VisionStatus(**vision_status())
+
+
+@router.post(
+    "/extract/provider",
+    response_model=VisionStatus,
+    summary="Set the camera reader from the UI",
+    responses={422: {"description": "The reader cannot be built, e.g. a missing key"}},
+)
+def configure_vision(settings: VisionSettingsIn) -> VisionStatus:
+    """Configure the reader at runtime.
+
+    The key is kept in this process's memory only: never written to disk, never
+    logged, never returned. An edit that cannot produce a working adapter is
+    rejected and the previous settings are restored, so a demo cannot end up in
+    a half-configured state.
+    """
+    previous = vision_runtime()
+    candidate = VisionSettings(
+        provider=settings.provider,
+        model=settings.model,
+        api_key=settings.apiKey,
+        base_url=settings.baseUrl,
+        fallback=settings.fallback,
+    )
+    # Leaving the key blank keeps the one already in force, so the panel can be
+    # used to change the model without re-typing a secret.
+    if not candidate.api_key and previous is not None and previous.api_key:
+        candidate = replace(candidate, api_key=previous.api_key)
+
+    set_runtime(candidate)
+    try:
+        build_service_vision_adapter(effective_env())
+    except ExtractionUnavailable as error:
+        set_runtime(previous)
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    return VisionStatus(**vision_status())
+
+
+@router.delete(
+    "/extract/provider",
+    response_model=VisionStatus,
+    summary="Forget the runtime reader and fall back to the environment",
+)
+def clear_vision() -> VisionStatus:
+    clear_vision_runtime()
+    return VisionStatus(**vision_status())

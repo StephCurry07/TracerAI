@@ -19,9 +19,34 @@ provider on the solve path.
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
+import os
+
 from fastapi import FastAPI
 
 from app.routers import explain, extract, solve
+
+
+def announce_vision() -> None:
+    """Print which camera reader is live, so a stale environment is never a mystery."""
+    provider = (os.getenv("TRACER_VISION_PROVIDER") or "classical").strip().lower()
+    if provider in {"null", "none", "off"}:
+        print("vision: disabled (TRACER_VISION_PROVIDER=null) - manual entry only")
+        return
+    detail = " ".join(
+        part
+        for part in (
+            f"model={os.getenv('TRACER_VISION_MODEL')}"
+            if os.getenv("TRACER_VISION_MODEL")
+            else "",
+            f"base_url={os.getenv('TRACER_VISION_BASE_URL')}"
+            if os.getenv("TRACER_VISION_BASE_URL")
+            else "",
+            "key=set" if os.getenv("TRACER_VISION_API_KEY") else "key=none",
+        )
+        if part
+    )
+    print(f"vision: {provider} ({detail})")
 
 DESCRIPTION = """
 Local decision support for one question: does the evidence justify recalling a
@@ -41,10 +66,16 @@ extraction or explanation is unavailable.
 """
 
 def create_app() -> FastAPI:
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        announce_vision()
+        yield
+
     application = FastAPI(
         title="TracerAI API",
         version="0.1.0",
         description=DESCRIPTION,
+        lifespan=lifespan,
         openapi_tags=[
             {"name": "extraction", "description": "Stills and testimony into observations"},
             {"name": "solve", "description": "Deterministic reasoning, no model calls"},

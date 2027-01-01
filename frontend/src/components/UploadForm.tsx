@@ -1,6 +1,7 @@
 import { useRef, useState, type ChangeEvent, type DragEvent } from 'react'
 import { ApiError, extract } from '@/api/client'
 import type { EvidenceRole } from '@/api/contracts'
+import { VisionSettings } from '@/components/VisionSettings'
 import {
   assignManifest,
   caseFromExtraction,
@@ -274,10 +275,12 @@ export function UploadForm({
       </div>
       {busy ? (
         <p className="hint">
-          Running local OpenCV/RapidOCR extraction. The first run may take a
-          few seconds; repeated stills replay from cache.
+          Reading the stills with the configured vision reader. The first run
+          may take a few seconds; repeated stills replay from cache.
         </p>
       ) : null}
+
+      <VisionSettings />
     </div>
   )
 }

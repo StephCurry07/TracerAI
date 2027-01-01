@@ -98,7 +98,7 @@ def _is_loopback(url: str) -> bool:
     return any(token in url for token in _LOOPBACK)
 
 
-def _json_object(text: str) -> Mapping[str, Any]:
+def json_object(text: str) -> Mapping[str, Any]:
     """Parse the model's answer, tolerating code fences and stray prose."""
     cleaned = _FENCE.sub("", text).strip()
     try:
@@ -265,7 +265,7 @@ class OpenAICompatibleVisionAdapter:
                 "Enter the observations manually."
             ) from error
 
-        return dict(_json_object(_message_text(body)))
+        return dict(json_object(_message_text(body)))
 
     def _headers(self) -> dict[str, str]:
         if not self.api_key:

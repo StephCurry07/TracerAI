@@ -5,13 +5,15 @@ never depend on a provider and the demo can run with no model at all.
 
 Environment (backend only, never in the browser):
 
-    TRACER_VISION_PROVIDER   "null" (default) | "openai" for any OpenAI-compatible endpoint
+    TRACER_VISION_PROVIDER   "null" (default) | "classical" | "openai" | "gemini"
     TRACER_VISION_MODEL      provider model identifier
     TRACER_VISION_API_KEY    provider credential (omit only for a loopback endpoint)
     TRACER_VISION_BASE_URL   optional self-hosted or gateway endpoint
 
-The OpenAI-compatible adapter lives in ``vision_openai.py``; it is imported only
-when it is selected, so the rest of the suite needs no network and no key.
+Adapters, one per provider family: ``vision_classical.py`` (OpenCV + local OCR,
+no key), ``vision_openai.py`` (any OpenAI-compatible endpoint) and
+``vision_gemini.py`` (native ``generateContent``). Each is imported only when it
+is selected, so the rest of the suite needs no network and no key.
 
 With no provider configured the route answers 503 and the operator is offered
 manual entry — the honest behaviour, and the one that keeps the demo alive.
@@ -26,6 +28,7 @@ import re
 from typing import Protocol
 
 from app.schemas.extraction import ManifestEntry, Observation
+from app.services.vision_settings import record_reader
 
 
 class ExtractionUnavailable(RuntimeError):
@@ -164,12 +167,40 @@ _OPENAI_COMPATIBLE = {
 }
 
 
-def build_vision_adapter(env: Mapping[str, str] | None = None) -> VisionAdapter:
-    """Select an adapter from the environment. Unknown providers fail closed."""
-    values = os.environ if env is None else env
-    provider = (values.get("TRACER_VISION_PROVIDER") or "null").strip().lower()
+class FallbackVisionAdapter:
+    """One primary reader, one labelled fallback.
+
+    The fallback is never silent: :func:`vision_settings.record_reader` stores
+    which adapter actually answered and why the primary failed, so the screen can
+    say "read by classical (gemini unreachable)" instead of pretending.
+    """
+
+    def __init__(self, primary: "VisionAdapter", fallback: "VisionAdapter") -> None:
+        self.primary = primary
+        self.fallback = fallback
+        self.name = f"{primary.name}+{fallback.name}"
+
+    def extract(
+        self, frames: Sequence[UploadedFrame]
+    ) -> Mapping[str, Mapping[str, object]]:
+        try:
+            readings = self.primary.extract(frames)
+        except ExtractionUnavailable as error:
+            readings = self.fallback.extract(frames)
+            record_reader(self.fallback.name, str(error))
+            return readings
+        record_reader(self.primary.name)
+        return readings
+
+
+def _build_one(values: Mapping[str, str], provider: str) -> VisionAdapter:
     if provider in {"", "null", "none", "off"}:
         return NullVisionAdapter()
+    if provider == "gemini":
+        # Native generateContent: the shape verified against the demo key.
+        from app.services.vision_gemini import GeminiVisionAdapter
+
+        return GeminiVisionAdapter.from_env(values)
     if provider in _OPENAI_COMPATIBLE:
         # Imported here, not at module import time: the adapter is optional and
         # the rest of the suite must run with no provider configured.
@@ -182,7 +213,24 @@ def build_vision_adapter(env: Mapping[str, str] | None = None) -> VisionAdapter:
 
         return ClassicalVisionAdapter()
     raise ExtractionUnavailable(
-        f"Vision provider {provider!r} is not supported. Set "
-        "TRACER_VISION_PROVIDER=openai for any OpenAI-compatible endpoint, or "
-        "leave it unset and enter the observations manually."
+        f"Vision provider {provider!r} is not supported. Use 'gemini' for the "
+        "native Gemini API, 'openai' for any OpenAI-compatible endpoint, "
+        "'classical' for the no-model reader, or leave it unset to enter the "
+        "observations manually."
     )
+
+
+def build_vision_adapter(env: Mapping[str, str] | None = None) -> VisionAdapter:
+    """Select an adapter from the environment. Unknown providers fail closed.
+
+    ``TRACER_VISION_FALLBACK`` names a second reader, tried only when the first
+    one cannot answer. Every use of it is recorded and reported, never hidden.
+    """
+    values = os.environ if env is None else env
+    provider = (values.get("TRACER_VISION_PROVIDER") or "null").strip().lower()
+    primary = _build_one(values, provider)
+
+    fallback = (values.get("TRACER_VISION_FALLBACK") or "").strip().lower()
+    if fallback in {"", "null", "none", "off"} or fallback == provider:
+        return primary
+    return FallbackVisionAdapter(primary, _build_one(values, fallback))
