@@ -260,18 +260,18 @@ export function ReviewForm({
 
     const a = flashA.trim()
     const b = flashB.trim()
-    if (Boolean(a) !== Boolean(b)) {
-      nextErrors['flash-a'] = 'Enter both exact flash times, or leave both blank.'
-    } else if (a && b) {
-      if (!goodTime(a) || !goodTime(b)) {
-        nextErrors['flash-a'] = 'Use HH:MM:SS for both flash times.'
-      } else {
-        const diff = sec(b) - sec(a)
-        if (diff < 0) {
-          nextErrors['flash-b'] =
-            'Flash B must be at or after Flash A on the same day.'
-        }
-      }
+    // A half-read pair is real evidence: one frame was legible and the other was
+    // not. Keep the half that was read instead of demanding both or neither, so
+    // the operator sees what the camera saw and only the missing box is empty.
+    if (a && !goodTime(a)) {
+      nextErrors['flash-a'] = 'Use HH:MM:SS for the flash time.'
+    }
+    if (b && !goodTime(b)) {
+      nextErrors['flash-b'] = 'Use HH:MM:SS for the flash time.'
+    }
+    if (goodTime(a) && goodTime(b) && sec(b) < sec(a)) {
+      nextErrors['flash-b'] =
+        'Flash B must be at or after Flash A on the same day.'
     }
 
     return nextErrors
@@ -311,15 +311,15 @@ export function ReviewForm({
     next.blur = { id: base.blur.id, offsets: blur }
     const a = flashA.trim()
     const b = flashB.trim()
-    next.exact =
-      a && b && goodTime(a) && goodTime(b)
-        ? {
-            id: base.exact.id,
-            offsets: [sec(b) - sec(a)],
-            timeA: a,
-            timeB: b,
-          }
-        : { id: base.exact.id, offsets: [] }
+    next.exact = {
+      id: base.exact.id,
+      // An offset is only claimed when both frames were read. A half pair is
+      // kept as the operator's evidence of what one camera actually showed.
+      offsets:
+        a && b && goodTime(a) && goodTime(b) ? [sec(b) - sec(a)] : [],
+      timeA: goodTime(a) ? a : undefined,
+      timeB: goodTime(b) ? b : undefined,
+    }
     next.witness = witnessText.trim()
       ? {
           id: base.witness?.id || 'E07',
@@ -812,6 +812,33 @@ export function ReviewForm({
           Optional calibration evidence. Leave blank if no flash photo exists;
           an exact flash needs both times and proves one offset.
         </p>
+        {base.flashSeen &&
+        (draft.reviewNotes['E08'] || draft.reviewNotes['E09']) ? (
+          // The reader's own reason, shown where the operator is looking. A
+          // blurred flash that says nothing about why is just a blank box.
+          <div className="review-banner need" style={{ marginTop: 8 }}>
+            <strong>Why the flash offset is not set</strong>
+            <ul>
+              {(
+                [
+                  ['E08', draft.reviewNotes['E08']],
+                  ['E09', draft.reviewNotes['E09']],
+                ] as const
+              )
+                .filter(([, note]) => Boolean(note))
+                .map(([id, note]) => (
+                  <li key={id}>
+                    <strong>{id}</strong> — {note}
+                  </li>
+                ))}
+            </ul>
+            <p className="m" style={{ marginTop: 6 }}>
+              A narrowed range is the operator&rsquo;s own clock check, so it is
+              never filled in from the pixels. Type it in the first box to make
+              the blurred-flash option available.
+            </p>
+          </div>
+        ) : null}
         <div className="live-grid two">
           <label htmlFor="blur-offsets">
             Blurred photo offsets (optional)
@@ -868,6 +895,12 @@ export function ReviewForm({
           <p className="hint">
             Exact flash gives +{exactDiff} s (timeB − timeA). It becomes
             available in the clock evidence selector after saving.
+          </p>
+        ) : flashA.trim() || flashB.trim() ? (
+          <p className="hint">
+            One frame is legible and the other is not, so no offset is claimed.
+            The legible time is kept as evidence; the other box stays empty until
+            a reading or the operator&rsquo;s own clock check supplies it.
           </p>
         ) : (
           <p className="hint">

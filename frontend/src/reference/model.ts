@@ -38,6 +38,9 @@ export interface CaseData {
   /** evidence id -> why that field needs a human (readers disagreed, or the
    *  cross-check did not run). Empty for a manual or clean extraction. */
   reviewNotes: Record<string, string>
+  /** A flash frame was uploaded. Says only that the pair exists — never that
+   *  it was read, so the narrowed range still has to come from the operator. */
+  flashSeen?: boolean
 }
 
 export interface Sim {
@@ -645,6 +648,15 @@ export function caseFromExtraction(
     const missing = readA ? 'dock' : 'desk'
     const known = readA ? 'desk' : 'dock'
     flashNote = `${known} flash reads ${base} and the ${missing} flash is unreadable. The dock clock runs 5–7s ahead, so the ${missing} frame is one of ${candidates.join(', ')} — read it from the frame, or narrow the range by hand`
+    // Keep the half we did read, so the review screen shows the operator what
+    // the camera saw and leaves only the missing box empty. No offset is
+    // claimed, so this never becomes an available calibration on its own.
+    exact = {
+      id: 'E08',
+      offsets: [],
+      timeA: readA ?? undefined,
+      timeB: readB ?? undefined,
+    }
   } else if (flashA || flashB) {
     flashNote =
       'flash offset not derived — neither flash time is readable; enter the narrowed range your clock check gives'
@@ -695,6 +707,7 @@ export function caseFromExtraction(
     images,
     extractionMode: response.mode,
     reviewNotes,
+    flashSeen: Boolean(flashA || flashB),
   }
 }
 

@@ -1064,9 +1064,13 @@ export default function App() {
     {
       value: 'blur',
       title: 'Blurred flash photo',
+      // Say what is missing, not just that it is missing: a blurred frame in
+      // evidence is one typed range away from being usable.
       detail: blurAvailable
         ? `${base.blur.offsets.join(' or ')} s ahead`
-        : 'Not in evidence',
+        : base.flashSeen
+          ? 'Add the narrowed range in review'
+          : 'Not in evidence',
       available: blurAvailable,
     },
     {
