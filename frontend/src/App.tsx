@@ -102,6 +102,7 @@ export default function App() {
   const [explanation, setExplanation] = useState<ExplainResponse | null>(null)
   const [whyOpen, setWhyOpen] = useState(false)
   const [solvePending, setSolvePending] = useState(false)
+  const [stageLoading, setStageLoading] = useState(false)
   const [solveError, setSolveError] = useState<string | null>(null)
   const [shown, setShownState] = useState(initial.o)
   const shownRef = useRef(initial.o)
@@ -110,7 +111,11 @@ export default function App() {
   const playTRef = useRef<number | null>(null)
   const [history, setHistoryState] = useState<ViewState[]>([])
   const historyRef = useRef<ViewState[]>([])
+  // Original baseline Reset returns to: the sample's reviewed data, or the
+  // first reviewed snapshot of an upload. Later review edits are undoable but
+  // never overwrite this baseline.
   const [liveData, setLiveData] = useState<CaseData | null>(null)
+  const baselineLockedRef = useRef(false)
   // Where Reset returns to: a sample scene opens with its calibration and
   // witness already applied, an upload opens with neither.
   const [liveStart, setLiveStart] = useState<{ cal: CalMode; wit: boolean }>({
@@ -137,6 +142,8 @@ export default function App() {
   const abortRef = useRef<AbortController | null>(null)
   const rafRef = useRef(0)
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const stageSolveTokenRef = useRef(0)
+  const stageSolveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const updateS = (
     updater: ViewState | ((previous: ViewState) => ViewState),
@@ -251,9 +258,58 @@ export default function App() {
     rafRef.current = requestAnimationFrame(tick)
   }
 
+  const cancelStageSolve = () => {
+    stageSolveTokenRef.current += 1
+    if (stageSolveTimerRef.current) {
+      clearTimeout(stageSolveTimerRef.current)
+      stageSolveTimerRef.current = null
+    }
+    setStageLoading(false)
+  }
+
+  useEffect(
+    () => () => {
+      if (stageSolveTimerRef.current) clearTimeout(stageSolveTimerRef.current)
+    },
+    [],
+  )
+
+  const beginStageSolve = (
+    action: (
+      onSolved: (result: FullSolveResult) => void,
+    ) => Promise<FullSolveResult | null>,
+  ) => {
+    halt()
+    const token = ++stageSolveTokenRef.current
+    if (stageSolveTimerRef.current) {
+      clearTimeout(stageSolveTimerRef.current)
+      stageSolveTimerRef.current = null
+    }
+    const started = performance.now()
+    let settled = false
+    const finish = (result: FullSolveResult | null) => {
+      if (settled || token !== stageSolveTokenRef.current) return
+      settled = true
+      const wait = result
+        ? Math.max(0, 550 - (performance.now() - started))
+        : 0
+      stageSolveTimerRef.current = setTimeout(() => {
+        if (token !== stageSolveTokenRef.current) return
+        stageSolveTimerRef.current = null
+        setStageLoading(false)
+        if (result && result.scenarios.length > 0) play()
+      }, wait)
+    }
+    setStageLoading(true)
+    void action(finish).then((result) => {
+      if (!result || result.scenarios.length === 0) finish(null)
+    })
+  }
+
   const run = async (
     view: ViewState,
     hold = false,
+    onSolved?: (result: FullSolveResult) => void,
   ): Promise<FullSolveResult | null> => {
     const sequence = ++runSeqRef.current
     abortRef.current?.abort()
@@ -314,6 +370,7 @@ export default function App() {
       setRBoth(next)
       setSolvePending(false)
       setSolveError(null)
+      onSolved?.(next)
 
       let targetOffset = SRef.current.o
       if (!hold && SRef.current.rev === view.rev) {
@@ -366,6 +423,8 @@ export default function App() {
     mutator: (draft: ViewState) => void,
     after?: (result: FullSolveResult | null) => void,
   ) => {
+    cancelStageSolve()
+    halt()
     pushHistory(clone(SRef.current))
     const next = clone(SRef.current)
     mutator(next)
@@ -378,6 +437,7 @@ export default function App() {
   }
 
   const look = (k: number, o: number, quick?: boolean) => {
+    cancelStageSolve()
     updateS((previous) => ({
       ...previous,
       k,
@@ -400,9 +460,10 @@ export default function App() {
   }
 
   const undo = () => {
+    cancelStageSolve()
+    halt()
     const previous = popHistory()
     if (!previous) return
-    if (previous.base.extractionMode) setLiveData(clone(previous.base))
     updateS(previous)
     setShownBoth(previous.o)
     setWhyOpen(false)
@@ -414,12 +475,15 @@ export default function App() {
   const reset = () => {
     const current = SRef.current
     if (!current.base.extractionMode) return
+    cancelStageSolve()
+    halt()
     pushHistory(clone(current))
     const base = clone(liveData ?? current.base)
     const next = createView(base, { start: liveStart.cal })
     next.wit = liveStart.wit && Boolean(base.witness)
     updateS(next)
     setShownBoth(next.o)
+    setHov(null)
     setWhyOpen(false)
     setExplanation(null)
     setSolveError(null)
@@ -431,6 +495,7 @@ export default function App() {
   const handleSample = (scene: SampleScene) => {
     const caseData = sampleCase(scene)
     setLiveData(clone(caseData))
+    baselineLockedRef.current = true
     setLiveStart({ cal: scene.start, wit: scene.witness })
     const next = createView(caseData, { start: scene.start })
     next.wit = scene.witness && Boolean(caseData.witness)
@@ -443,11 +508,14 @@ export default function App() {
     setSolvePending(false)
     setRBoth(null)
     setSheet(null)
-    void run(next, false)
+    beginStageSolve((onSolved) => run(next, false, onSolved))
   }
 
   const handleExtracted = (caseData: CaseData) => {
+    cancelStageSolve()
+    halt()
     setLiveData(clone(caseData))
+    baselineLockedRef.current = false
     setLiveStart({ cal: 'none', wit: false })
     const next = createView(caseData)
     clearHistory()
@@ -471,7 +539,10 @@ export default function App() {
     const current = SRef.current
     pushHistory(clone(current))
     const base = clone(nextBase)
-    setLiveData(clone(base))
+    if (!baselineLockedRef.current) {
+      baselineLockedRef.current = true
+      setLiveData(clone(base))
+    }
     let nextCal = current.cal
     if (!calibrationAvailable(base, nextCal)) nextCal = 'none'
     const next: ViewState = {
@@ -485,7 +556,7 @@ export default function App() {
     updateS(next)
     setSheet(null)
     setWhyOpen(false)
-    void run(next, false)
+    beginStageSolve((onSolved) => run(next, false, onSolved))
   }
 
   const openReview = (focusId?: string) => {
@@ -837,7 +908,7 @@ export default function App() {
   const missing = missingFields(S)
   const statusKey = solveError
     ? 'ERROR'
-    : solvePending && !R
+    : stageLoading || (solvePending && !R)
       ? 'LOADING'
       : (R?.status ?? (solvePending ? 'LOADING' : 'INCOMPLETE'))
   const meta: Record<string, { color: string; icon: IconName; label: string }> = {
@@ -1671,6 +1742,14 @@ export default function App() {
                 </div>
               </div>
             </>
+          ) : null}
+          {stageLoading ? (
+            <div className="stage-loader" role="status" aria-live="polite">
+              <span className="stage-loader-card">
+                <span className="spinner" aria-hidden="true" />
+                Solving route lines…
+              </span>
+            </div>
           ) : null}
         </div>
       </div>

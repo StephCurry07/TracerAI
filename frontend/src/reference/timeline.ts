@@ -168,37 +168,63 @@ export function buildTimelineSvg({
       const no =
         seconds < m.min - 1e-6 || seconds > m.max + 1e-6
       const ex = isExcluded(S, Q, sc.offset)
-      const dim = hov && hov !== d.id && hov !== l.arrivalId
+      const dim = Boolean(hov && hov !== d.id && hov !== l.arrivalId)
       const color = no
         ? 'var(--red)'
         : ex
           ? 'var(--ctl)'
           : `var(--i${di(d.id)})`
-      let o =
-        `<path class="h" data-pair="${pairIndex}" d="M${x1} ${YD}L${x2} ${YK}"/>` +
-        `<path d="M${x1} ${YD}L${x2} ${YK}" stroke="${
+      const dx = x2 - x1
+      const dy = YK - YD
+      const playing = playT !== null
+      const q =
+        playing && main && playT !== null
+          ? Math.max(0, Math.min(1, dx === 0 ? 1 : (X(playT) - x1) / dx))
+          : 1
+      const dimOpacity = dim ? 0.25 : 1
+      let o = `<path class="h" data-pair="${pairIndex}" d="M${x1} ${YD}L${x2} ${YK}"/>`
+      if (playing && main) {
+        o += `<path d="M${x1} ${YD}L${x2} ${YK}" fill="none" stroke="${color}" stroke-width="1.4" opacity="${
+          dim ? 0.08 : 0.16
+        }"/>`
+        if (q > 0) {
+          const px = x1 + dx * q
+          const py = YD + dy * q
+          const seg = `M${x1} ${YD}L${px} ${py}`
+          if (!no) {
+            o += `<path d="${seg}" fill="none" stroke="${color}" stroke-width="10" stroke-linecap="round" opacity="${
+              dim ? 0.05 : 0.16
+            }"/>`
+          }
+          o += `<path d="${seg}" fill="none" stroke="${color}" stroke-width="3.5" stroke-linecap="round" ${
+            no ? 'stroke-dasharray="9 7"' : ''
+          } opacity="${dimOpacity}"/>`
+        }
+      } else {
+        o += `<path d="M${x1} ${YD}L${x2} ${YK}" fill="none" stroke="${
           main ? color : 'var(--ctl)'
         }" stroke-width="${main ? 3.5 : 1.2}" ${
           no || !main
             ? `stroke-dasharray="${main ? '9 7' : '3 5'}"`
             : ''
-        } opacity="${dim ? 0.25 : 1}"/>`
+        } opacity="${dimOpacity}"/>`
+      }
       if (main) {
         const t =
           s.legs[0].arrivalId > s.legs[1].arrivalId ? 0.3 : 0.62
-        const px = x1 + (x2 - x1) * t
-        const py = YD + (YK - YD) * t
-        const tt =
-          nv(`${Math.round(seconds)} s`) +
-          (no
-            ? `, ${seconds < m.min ? 'needs ' + m.min : 'limit ' + m.max}`
-            : '')
-        const w = tt.length * 8.4 + 10
-        o += `<g transform="translate(${px} ${py})" opacity="${
-          dim ? 0.25 : 1
-        }"><rect x="${-w / 2}" y="-13" width="${w}" height="26" fill="var(--bg)"/><text y="5.500" text-anchor="middle" style="font-size:16px;font-weight:600;fill:${color}">${tt}</text></g>`
-        if (no) {
-          o += `<path d="M${x2 - 9} ${YK - 20}l18 18m1-19-20 20" stroke="var(--red)" stroke-width="3.500" stroke-linecap="round"/>`
+        if (!playing || q >= t) {
+          const px = x1 + dx * t
+          const py = YD + dy * t
+          const tt =
+            nv(`${Math.round(seconds)} s`) +
+            (no
+              ? `, ${seconds < m.min ? 'needs ' + m.min : 'limit ' + m.max}`
+              : '')
+          const w = tt.length * 8.4 + 10
+          o += `<g transform="translate(${px} ${py})" opacity="${dimOpacity}"><rect x="${-w / 2}" y="-13" width="${w}" height="26" fill="var(--bg)"/><text y="5.500" text-anchor="middle" style="font-size:16px;font-weight:600;fill:${color}">${tt}</text></g>`
+          if (no) {
+            o += `<path d="M${x2 - 9} ${YK - 20}l18 18m1-19-20 20" stroke="var(--red)" stroke-width="3.500" stroke-linecap="round"/>`
+          }
         }
       }
       return o
@@ -214,7 +240,9 @@ export function buildTimelineSvg({
     nodes()
 
     if (playT !== null) {
-      g += `<path d="M${X(playT)} 0V454" stroke="var(--ink)" stroke-width="1.500"/>`
+      const nowX = X(playT)
+      g += `<path d="M${nowX} 0V454" stroke="var(--i0)" stroke-width="8" opacity="0.12"/>`
+      g += `<path d="M${nowX} 0V454" stroke="var(--ink)" stroke-width="1.500"/>`
       for (const l of s.legs) {
         const d = dep(l.departureId)
         const a = arr(l.arrivalId)
@@ -224,9 +252,12 @@ export function buildTimelineSvg({
         const denom = x2 - x1
         const q = denom === 0 ? 1 : Math.min(1, (X(playT) - x1) / denom)
         if (q < 0) continue
-        g += `<g transform="translate(${x1 + denom * q} ${
-          YD + (YK - YD) * q
-        })"><rect x="-17" y="-15" width="34" height="30" fill="var(--i${di(
+        const tx = x1 + denom * q
+        const ty = YD + (YK - YD) * q
+        g += `<circle cx="${tx}" cy="${ty}" r="21" fill="var(--i${di(
+          d.id,
+        )})" opacity="0.16"/>`
+        g += `<g transform="translate(${tx} ${ty})"><rect x="-17" y="-15" width="34" height="30" fill="var(--i${di(
           d.id,
         )})" stroke="var(--bg)" stroke-width="2"/>${glMarkup(
           d.marking,
