@@ -1,151 +1,155 @@
-import { motion, useReducedMotion } from "motion/react"
-import { Route } from "lucide-react"
+import { useMemo } from 'react'
+import { CheckCircle2, CircleSlash, Quote } from 'lucide-react'
+import { useInvestigation } from '@/state/investigation'
+import {
+  groupByAssignment,
+  scenarioKey,
+  withTargetItems,
+} from '@/lib/scenarios'
+import { formatOffset, formatOffsetRange } from '@/lib/time'
+import { Badge } from './ui/Badge'
+import { Panel } from './ui/Panel'
 
-import type { Leg, SolveRequest, SolveResult } from "@/api/contracts"
-import { EASE_OUT } from "@/lib/motion"
-import { cn } from "@/lib/utils"
+/**
+ * Distinct assignments, shown separately from assignment-and-offset scenarios
+ * (PRD "What the operator sees"). Two surviving scenarios can support the same
+ * delivery, which is why both counts appear in the decision strip.
+ */
+export function AssignmentCards() {
+  const reviewed = useInvestigation((state) => state.reviewed)
+  const result = useInvestigation((state) => state.result)
+  const selected = useInvestigation((state) => state.selectedScenario)
+  const inspectedOffset = useInvestigation((state) => state.inspectedOffset)
+  const inspectOffset = useInvestigation((state) => state.inspectOffset)
+  const selectScenario = useInvestigation((state) => state.selectScenario)
 
-interface AssignmentCardsProps {
-  snapshot: SolveRequest
-  result: SolveResult
-  inspectedOffset: number | null
-}
-
-interface AssignmentGroup {
-  key: string
-  pairs: { departureId: string; arrivalId: string }[]
-  offsets: number[]
-  inspectedLegs: Leg[] | null
-}
-
-export function AssignmentCards({ snapshot, result, inspectedOffset }: AssignmentCardsProps) {
-  const reduceMotion = useReducedMotion()
-  const activeOffset = inspectedOffset ?? snapshot.clock.offsets[0] ?? 0
-  const departureById = new Map(snapshot.departures.map((departure) => [departure.id, departure]))
-  const arrivalById = new Map(snapshot.arrivals.map((arrival) => [arrival.id, arrival]))
-
-  const groups = new Map<string, AssignmentGroup>()
-  for (const scenario of result.scenarios) {
-    if (scenario.violations.length > 0) continue
-    const pairs = [...scenario.legs]
-      .sort((a, b) => a.departureId.localeCompare(b.departureId))
-      .map((leg) => ({ departureId: leg.departureId, arrivalId: leg.arrivalId }))
-    const key = pairs.map((pair) => `${pair.departureId}→${pair.arrivalId}`).join("|")
-    const existing = groups.get(key) ?? { key, pairs, offsets: [], inspectedLegs: null }
-    if (!existing.offsets.includes(scenario.offset)) {
-      existing.offsets.push(scenario.offset)
-    }
-    if (scenario.offset === activeOffset) {
-      existing.inspectedLegs = scenario.legs
-    }
-    groups.set(key, existing)
-  }
-  const assignments = [...groups.values()].sort((a, b) => a.key.localeCompare(b.key))
-  const rejectedCount = result.scenarios.length - result.feasibleCount
+  const groups = useMemo(
+    () =>
+      result
+        ? withTargetItems(groupByAssignment(result), reviewed).sort(
+            (a, b) =>
+              b.feasibleScenarios.length - a.feasibleScenarios.length ||
+              a.label.localeCompare(b.label),
+          )
+        : [],
+    [result, reviewed],
+  )
 
   return (
-    <section aria-label="Feasible assignments" className="space-y-3">
-      <div className="flex flex-wrap items-end justify-between gap-2 px-1">
-        <div>
-          <h2 className="font-display text-[17px] font-semibold tracking-[-0.02em] text-slate-900">
-            Feasible assignments
-          </h2>
-          <p className="mt-0.5 text-xs text-slate-500">
-            Distinct delivery mappings across all surviving scenarios · {rejectedCount} rejected rows stay inspectable
-            below
-          </p>
-        </div>
-      </div>
-
-      {assignments.length === 0 ? (
-        <div className="panel-card flex items-center gap-3 p-5 text-sm text-slate-500">
-          <Route aria-hidden="true" className="size-4 text-slate-400" />
-          No feasible assignment in this snapshot.
-        </div>
+    <Panel
+      title="Assignments"
+      hint="One-to-one delivery hypotheses, independent of the clock offset."
+      actions={
+        result ? (
+          <Badge tone="neutral">
+            {result.assignmentCount} distinct · {result.feasibleCount} scenarios
+          </Badge>
+        ) : null
+      }
+      bodyClassName="p-3"
+    >
+      {groups.length === 0 ? (
+        <p className="text-xs text-muted">No scenarios to compare yet.</p>
       ) : (
-        <div className="panel-card grid overflow-hidden md:grid-cols-2">
-          {assignments.map((assignment, index) => {
-            const feasibleHere = assignment.offsets.includes(activeOffset)
+        <ul className="grid gap-2 sm:grid-cols-2">
+          {groups.map((group, index) => {
+            const possible = group.feasibleScenarios.length > 0
+            const supported = group.feasibleScenarios.some(
+              (scenario) => scenario.witnessMatch === true,
+            )
+            const preferredRow =
+              group.feasibleScenarios.find(
+                (scenario) => scenario.offset === inspectedOffset,
+              ) ??
+              group.feasibleScenarios[0] ??
+              group.scenarios[0]
+            const active = group.scenarios.some(
+              (scenario) => scenarioKey(scenario) === selected,
+            )
             return (
-              <motion.article
-                key={assignment.key}
-                initial={reduceMotion ? false : { opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: reduceMotion ? 0 : 0.3, delay: reduceMotion ? 0 : 0.05 * index, ease: EASE_OUT }}
-                className={cn(
-                  "p-5",
-                  index > 0 && "border-t border-slate-900/[0.06] md:border-t-0 md:border-l",
-                )}
-              >
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5">
-                    <span className="grid size-8 place-items-center rounded-xl border border-indigo-100 bg-gradient-to-br from-indigo-50 to-violet-50 text-indigo-600 shadow-sm">
-                      <Route aria-hidden="true" className="size-4" />
-                    </span>
-                    <h3 className="font-display text-[14px] font-semibold tracking-[-0.01em] text-slate-900">
+              <li key={group.key}>
+                <button
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    if (!preferredRow) return
+                    inspectOffset(preferredRow.offset)
+                    selectScenario(scenarioKey(preferredRow))
+                  }}
+                  className={`h-full w-full rounded-lg border px-3 py-2.5 text-left transition-colors ${
+                    active
+                      ? 'border-accent/70 bg-accent/10'
+                      : 'border-line/60 bg-canvas/40 hover:border-accent/40'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] uppercase tracking-[0.1em] text-muted">
                       Assignment {String.fromCharCode(65 + index)}
-                    </h3>
-                  </div>
-                  <span
-                    className={cn(
-                      "rounded-full border px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.12em]",
-                      feasibleHere
-                        ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                        : "border-slate-200 bg-slate-50 text-slate-500",
-                    )}
-                  >
-                    {feasibleHere ? `Feasible at +${activeOffset} s` : `Rejected at +${activeOffset} s`}
-                  </span>
-                </div>
-
-                <div className="mt-4 divide-y divide-slate-900/[0.06]">
-                  {assignment.pairs.map((pair) => {
-                    const departure = departureById.get(pair.departureId)
-                    const arrival = arrivalById.get(pair.arrivalId)
-                    const leg = assignment.inspectedLegs?.find((item) => item.departureId === pair.departureId)
-                    return (
-                      <div key={pair.departureId} className="flex items-center justify-between gap-3 py-2.5">
-                        <div className="flex min-w-0 items-center gap-2 text-xs">
-                          <span className="font-mono text-[10px] font-medium text-slate-400">{pair.departureId}</span>
-                          <span className="font-semibold text-slate-900">{departure?.item ?? "—"}</span>
-                          <span className="text-slate-300">→</span>
-                          <span className="font-mono text-[10px] font-medium text-indigo-600">{pair.arrivalId}</span>
-                          <span className="font-semibold text-slate-900">{arrival?.destination ?? "—"} van</span>
-                        </div>
-                        <span
-                          className={cn(
-                            "shrink-0 font-mono text-xs font-semibold tabular-nums",
-                            leg ? "text-slate-900" : "text-slate-400",
-                          )}
-                        >
-                          {leg ? `${leg.seconds} s` : "—"}
-                        </span>
-                      </div>
-                    )
-                  })}
-                </div>
-
-                <div className="mt-4 flex flex-wrap items-center gap-1.5">
-                  <span className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-400">Offsets</span>
-                  {[...assignment.offsets]
-                    .sort((a, b) => a - b)
-                    .map((offset) => (
-                      <span
-                        key={offset}
-                        className={cn(
-                          "font-mono text-[10px] font-medium tabular-nums",
-                          offset === activeOffset ? "font-semibold text-indigo-700" : "text-slate-500",
-                        )}
+                    </span>
+                    {possible ? (
+                      <Badge
+                        tone="verified"
+                        icon={<CheckCircle2 aria-hidden className="size-3" />}
                       >
-                        +{offset} s
-                      </span>
-                    ))}
-                </div>
-              </motion.article>
+                        Feasible
+                      </Badge>
+                    ) : (
+                      <Badge
+                        tone="rejected"
+                        icon={<CircleSlash aria-hidden className="size-3" />}
+                      >
+                        Ruled out
+                      </Badge>
+                    )}
+                  </div>
+                  <p className="tnum mt-1 font-mono text-[12px] text-ink">
+                    {group.label}
+                  </p>
+                  <p className="mt-1 text-[11px] text-muted">
+                    {possible ? (
+                      <>
+                        {group.feasibleScenarios.length} scenario
+                        {group.feasibleScenarios.length === 1 ? '' : 's'} at{' '}
+                        {formatOffsetRange(group.feasibleOffsets)}
+                      </>
+                    ) : (
+                      <>Rejected at every enumerated offset</>
+                    )}
+                  </p>
+                  <p className="mt-1 text-[11px] text-muted">
+                    {reviewed.target.destination} van receives{' '}
+                    <span className="text-ink">
+                      {group.targetItems.length > 0
+                        ? group.targetItems.join(' or ')
+                        : 'nothing'}
+                    </span>
+                  </p>
+                  {supported ? (
+                    <p className="mt-1 flex items-center gap-1 text-[11px] text-uncertain">
+                      <Quote aria-hidden className="size-3" />
+                      Matches the testimony · annotation only
+                    </p>
+                  ) : null}
+                  {possible && group.rejectedOffsets.length > 0 ? (
+                    <p className="mt-1 text-[10px] text-muted">
+                      Also enumerated at{' '}
+                      {group.rejectedOffsets.map(formatOffset).join(', ')} and
+                      rejected
+                    </p>
+                  ) : null}
+                </button>
+              </li>
             )
           })}
-        </div>
+        </ul>
       )}
-    </section>
+      {result && result.scenarios.length > 0 ? (
+        <p className="mt-2 text-[10px] text-muted">
+          Inspecting {formatOffset(inspectedOffset)} ·{' '}
+          {selected ? 'highlighted route' : 'no route highlighted'} · the global
+          verdict is unchanged by this preview.
+        </p>
+      ) : null}
+    </Panel>
   )
 }

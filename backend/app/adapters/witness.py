@@ -1,3 +1,5 @@
+import re
+from collections.abc import Iterable
 from typing import Any, Protocol
 
 import httpx
@@ -10,6 +12,37 @@ from app.schemas.extraction import WitnessExtraction
 class WitnessAdapter(Protocol):
     async def parse(self, text: str) -> WitnessExtraction:
         ...
+
+
+def _mentions(statement: str, candidate: str) -> bool:
+    stem = candidate.lower().rstrip("s")
+    pattern = rf"\b{re.escape(stem)}s?\b"
+    return re.search(pattern, statement.lower()) is not None
+
+
+def _single_match(statement: str, candidates: Iterable[str]) -> str | None:
+    seen: list[str] = []
+    for candidate in dict.fromkeys(candidates):
+        if candidate and _mentions(statement, candidate):
+            seen.append(candidate)
+    return seen[0] if len(seen) == 1 else None
+
+
+def parse_witness_text(
+    text: str,
+    *,
+    known_markings: Iterable[str],
+    known_destinations: Iterable[str],
+    evidence_id: str = "W01",
+) -> WitnessExtraction:
+    clean_markings = [value for value in known_markings if value]
+    clean_destinations = [value for value in known_destinations if value]
+    return WitnessExtraction(
+        id=evidence_id,
+        text=text,
+        marking=_single_match(text, clean_markings),
+        destination=_single_match(text, clean_destinations),
+    )
 
 
 def _clean_reference(value: Any) -> str | None:

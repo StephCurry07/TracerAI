@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import ValidationError
 
 from app.adapters.vision import SourceFrame, VisionAdapter, normalize_observation
-from app.adapters.witness import WitnessAdapter
+from app.adapters.witness import WitnessAdapter, parse_witness_text
 from app.cache.extraction_cache import CacheKey, ExtractionCache
 from app.dependencies import (
     get_extraction_cache,
@@ -87,33 +87,6 @@ def _canonical_reference(value: str | None, known_values: Sequence[str]) -> str 
     return None
 
 
-def _resolve_witness(
-    witness: WitnessExtraction,
-    text: str,
-    observations: Sequence[Observation],
-) -> WitnessExtraction:
-    known_markings = sorted(
-        {
-            observation.marking
-            for observation in observations
-            if observation.role == "desk" and observation.marking is not None
-        }
-    )
-    known_destinations = sorted(
-        {
-            observation.destination
-            for observation in observations
-            if observation.role == "dock" and observation.destination is not None
-        }
-    )
-    return WitnessExtraction(
-        id=WITNESS_ID,
-        text=text,
-        marking=_canonical_reference(witness.marking, known_markings),
-        destination=_canonical_reference(witness.destination, known_destinations),
-    )
-
-
 @router.post(
     "/extract",
     response_model=ExtractionResponse,
@@ -130,6 +103,12 @@ async def extract(
     vision_adapter: Annotated[VisionAdapter | None, Depends(get_vision_adapter)],
     witness_adapter: Annotated[WitnessAdapter | None, Depends(get_witness_adapter)],
     witness: Annotated[str | None, Form(description="Optional witness statement text")] = None,
+    witness_text: Annotated[
+        str | None, Form(description="Alias for witness statement text")
+    ] = None,
+    witness_id: Annotated[
+        str | None, Form(description="Optional evidence ID for the witness record")
+    ] = None,
 ) -> ExtractionResponse:
     frames: list[SourceFrame] = []
     for entry, upload in zip(entries, files):
@@ -181,39 +160,73 @@ async def extract(
 
     observations = [observations_by_index[index] for index in range(len(frames))]
 
+    requested_witness = witness if witness is not None and witness.strip() else witness_text
     witness_result: WitnessExtraction | None = None
-    witness_cached = True
-    if witness is not None and witness.strip():
-        witness_key = CacheKey(
-            content_digest=_text_digest(witness),
-            role="witness",
-            extraction_version=extraction_version,
+    witness_model_live = False
+    if requested_witness is not None and requested_witness.strip():
+        text = requested_witness
+        evidence_id = witness_id.strip() if witness_id is not None and witness_id.strip() else WITNESS_ID
+        known_markings = sorted(
+            {
+                observation.marking
+                for observation in observations
+                if observation.role == "desk" and observation.marking is not None
+            }
         )
-        cached_witness = cache.get(witness_key)
-        if isinstance(cached_witness, WitnessExtraction):
-            raw_witness = cached_witness
-        else:
-            witness_cached = False
-            if witness_adapter is None:
-                raise HTTPException(status_code=503, detail=UNAVAILABLE_DETAIL)
-            try:
-                parsed_witness = await witness_adapter.parse(witness)
-                if not isinstance(parsed_witness, WitnessExtraction):
-                    parsed_witness = WitnessExtraction.model_validate(parsed_witness)
-            except Exception as exc:
-                logger.warning("Witness extraction failed: %s", exc)
-                raise HTTPException(status_code=503, detail=UNAVAILABLE_DETAIL) from exc
-            raw_witness = WitnessExtraction(
-                id=WITNESS_ID,
-                text=witness,
-                marking=parsed_witness.marking,
-                destination=parsed_witness.destination,
+        known_destinations = sorted(
+            {
+                observation.destination
+                for observation in observations
+                if observation.role == "dock" and observation.destination is not None
+            }
+        )
+        local = parse_witness_text(
+            text,
+            known_markings=known_markings,
+            known_destinations=known_destinations,
+            evidence_id=evidence_id,
+        )
+        marking = local.marking
+        destination = local.destination
+        if marking is None or destination is None:
+            witness_key = CacheKey(
+                content_digest=_text_digest(text),
+                role="witness",
+                extraction_version=extraction_version,
             )
-            try:
-                cache.put(witness_key, raw_witness)
-            except OSError as exc:
-                logger.warning("Extraction cache write failed: %s", exc)
-        witness_result = _resolve_witness(raw_witness, witness, observations)
+            cached_witness = cache.get(witness_key)
+            raw_witness: WitnessExtraction | None = None
+            if isinstance(cached_witness, WitnessExtraction):
+                raw_witness = cached_witness
+            elif witness_adapter is not None:
+                try:
+                    parsed_witness = await witness_adapter.parse(text)
+                    if not isinstance(parsed_witness, WitnessExtraction):
+                        parsed_witness = WitnessExtraction.model_validate(parsed_witness)
+                    raw_witness = WitnessExtraction(
+                        id=evidence_id,
+                        text=text,
+                        marking=parsed_witness.marking,
+                        destination=parsed_witness.destination,
+                    )
+                    try:
+                        cache.put(witness_key, raw_witness)
+                    except OSError as exc:
+                        logger.warning("Extraction cache write failed: %s", exc)
+                    witness_model_live = True
+                except Exception as exc:
+                    logger.warning("Witness refinement failed: %s", exc)
+            if raw_witness is not None:
+                if marking is None:
+                    marking = _canonical_reference(raw_witness.marking, known_markings)
+                if destination is None:
+                    destination = _canonical_reference(raw_witness.destination, known_destinations)
+        witness_result = WitnessExtraction(
+            id=evidence_id,
+            text=text,
+            marking=marking,
+            destination=destination,
+        )
 
-    mode = "cached" if all_cached and (witness_result is None or witness_cached) else "live"
+    mode = "cached" if all_cached and not witness_model_live else "live"
     return ExtractionResponse(observations=observations, witness=witness_result, mode=mode)

@@ -26,7 +26,7 @@ def test_openapi_exposes_all_three_routes(client: TestClient) -> None:
     assert "/api/explain" in schema["paths"]
     assert "ExtractionResponse" in schema["components"]["schemas"]
     assert "ExplanationResponse" in schema["components"]["schemas"]
-    assert "SolveResponse" in schema["components"]["schemas"]
+    assert "SolveResult" in schema["components"]["schemas"]
     extract_body = schema["paths"]["/api/extract"]["post"]["requestBody"]["content"]
     assert "multipart/form-data" in extract_body
     explain_body = schema["paths"]["/api/explain"]["post"]["requestBody"]["content"]["application/json"]
@@ -34,7 +34,7 @@ def test_openapi_exposes_all_three_routes(client: TestClient) -> None:
     solve_body = schema["paths"]["/api/solve"]["post"]["requestBody"]["content"]["application/json"]
     assert solve_body["schema"]["$ref"].endswith("/SolveRequest")
     solve_response = schema["paths"]["/api/solve"]["post"]["responses"]["200"]["content"]["application/json"]
-    assert solve_response["schema"]["$ref"].endswith("/SolveResponse")
+    assert solve_response["schema"]["$ref"].endswith("/SolveResult")
 
 
 def test_extract_returns_503_when_adapter_unavailable(client: TestClient) -> None:

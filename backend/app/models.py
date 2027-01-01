@@ -1,129 +1,198 @@
-from typing import Literal
+"""Shared request and response models for the solver boundary (Dev A).
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+One reviewed snapshot goes in; one deterministic result comes out. The wire
+names are the contract: ``feasibleCount``, ``departureId`` and friends are
+spelled exactly as in ``fixtures/*.json`` and ``frontend/src/api/contracts.ts``,
+so ``SolveResult.model_dump()`` *is* the response body and Dev B's explanation
+layer can consume it without a translation step.
 
-from app.time_utils import is_valid_time, parse_time
+Validation lives here, not in the solver. ``/api/solve`` and ``/api/explain``
+therefore reject the same malformed snapshot with the same 422 shape, and the
+solver can assume everything it receives has already been reviewed:
+
+* two departures and two arrivals, with globally unique evidence ids;
+* a departure always carries its sticker marking and its inventory item;
+* a dock marking is ``null`` — the plain backs are the contract, not an accident;
+* ``HH:MM:SS`` on one day, arrivals after departures, no midnight crossing;
+* ``0 <= travel.min <= travel.max``;
+* a target that references a real arrival destination and a real item;
+* a calibration whose exact flash agrees with its own offset.
+
+A snapshot that is well formed but physically impossible is *not* rejected here:
+it returns HTTP 200 with ``INCONSISTENT``, because contradictory evidence is a
+finding the operator must see, not a client mistake.
+"""
+
+from __future__ import annotations
+
+from typing import Annotated, Literal
+
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    model_validator,
+)
+
+# --------------------------------------------------------------------- scalars
+
+#: Same-day wall clock, ``HH:MM:SS``. The pattern bounds every field, so an
+#: impossible value such as ``16:99:00`` is a 422 instead of a silent wrap.
+#: Observations are whole seconds; sub-second precision is not in the contract.
+TIME_PATTERN = r"^(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d$"
+
+TimeOfDay = Annotated[str, StringConstraints(pattern=TIME_PATTERN)]
+Label = Annotated[str, StringConstraints(min_length=1)]
+EvidenceId = Annotated[str, StringConstraints(min_length=1)]
+
+_HOUR = 3_600
 
 
-def _validate_time(value: str) -> str:
-    if not is_valid_time(value):
-        raise ValueError("Time must use HH:MM:SS (00:00:00-23:59:59)")
-    return value
+def seconds_of_day(value: str) -> int:
+    """``"16:02:10"`` -> ``57730``.
+
+    Always subtract full times, never just the seconds field: the fixtures cross
+    minute boundaries and one test crosses an hour boundary.
+    """
+    hours, minutes, seconds = value.split(":")
+    return int(hours) * _HOUR + int(minutes) * 60 + int(seconds)
 
 
-def _validate_sorted_unique_offsets(offsets: list[int]) -> list[int]:
-    if not offsets:
-        raise ValueError("At least one offset is required")
-    if any(left >= right for left, right in zip(offsets, offsets[1:])):
-        raise ValueError("Offsets must be sorted unique integers")
-    return offsets
+# -------------------------------------------------------------------- requests
 
 
-class Departure(BaseModel):
+class _Record(BaseModel):
+    """Unknown keys are a contract drift, so they are rejected, not ignored."""
+
     model_config = ConfigDict(extra="forbid")
 
-    id: str = Field(min_length=1)
-    time: str
-    marking: str = Field(min_length=1)
-    item: str = Field(min_length=1)
 
-    @field_validator("time")
-    @classmethod
-    def _check_time(cls, value: str) -> str:
-        return _validate_time(value)
+class Departure(_Record):
+    """A case leaving the desk camera. ``time`` is on the reference clock A."""
+
+    id: EvidenceId
+    time: TimeOfDay
+    #: Visible sticker, or ``None`` when the frame was unreadable. Solving needs
+    #: a reviewed value; identity is never guessed from arrival order.
+    marking: str | None
+    #: Inventory key resolved from the sticker (``circle`` -> ``projector``).
+    item: Label
 
 
-class Arrival(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+class Arrival(_Record):
+    """A case seen by the loading camera. ``time`` is on clock B, uncorrected."""
 
-    id: str = Field(min_length=1)
-    time: str
-    destination: str = Field(min_length=1)
+    id: EvidenceId
+    time: TimeOfDay
+    destination: Label
+    #: Could not be anything but ``None``: both dock backs are plain. Keeping the
+    #: key required makes "marking unknown" explicit rather than omitted.
     marking: None = None
 
-    @field_validator("time")
-    @classmethod
-    def _check_time(cls, value: str) -> str:
-        return _validate_time(value)
+
+class Target(_Record):
+    """The operational goal, kept separate from the inventory mapping."""
+
+    destination: Label
+    requiredItem: Label
 
 
-class Target(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+class Travel(_Record):
+    """One inclusive walking-time window in whole seconds."""
 
-    destination: str = Field(min_length=1)
-    requiredItem: str = Field(min_length=1)
-
-
-class Travel(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    id: str = Field(min_length=1)
+    id: EvidenceId
     min: int = Field(ge=0)
     max: int = Field(ge=0)
 
     @model_validator(mode="after")
-    def _check_bounds(self) -> "Travel":
+    def _order(self) -> Travel:
         if self.max < self.min:
-            raise ValueError("Travel max must be greater than or equal to min")
+            raise ValueError(
+                f"travel bounds are reversed: min is {self.min} s but max is "
+                f"{self.max} s"
+            )
         return self
 
 
-class Clock(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+class Clock(_Record):
+    """Allowed offsets. Positive means B runs ahead of A by that many seconds."""
 
-    id: str = Field(min_length=1)
+    id: EvidenceId
     offsets: list[int] = Field(min_length=1)
-
-    @field_validator("offsets")
-    @classmethod
-    def _check_offsets(cls, value: list[int]) -> list[int]:
-        return _validate_sorted_unique_offsets(value)
-
-
-class Calibration(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    id: str = Field(min_length=1)
-    offsets: list[int] = Field(min_length=1)
-    timeA: str | None = None
-    timeB: str | None = None
-
-    @field_validator("offsets")
-    @classmethod
-    def _check_offsets(cls, value: list[int]) -> list[int]:
-        return _validate_sorted_unique_offsets(value)
-
-    @field_validator("timeA", "timeB")
-    @classmethod
-    def _check_optional_time(cls, value: str | None) -> str | None:
-        if value is None:
-            return None
-        return _validate_time(value)
 
     @model_validator(mode="after")
-    def _check_exact_flash(self) -> "Calibration":
-        if (self.timeA is None) != (self.timeB is None):
-            raise ValueError("Calibration timeA and timeB must be provided together")
-        if self.timeA is not None and self.timeB is not None:
-            if len(self.offsets) != 1:
-                raise ValueError("Exact flash calibration must have a single offset")
-            difference = parse_time(self.timeB) - parse_time(self.timeA)
-            if self.offsets[0] != difference:
-                raise ValueError("Exact flash calibration offset must equal timeB minus timeA")
+    def _sorted_unique(self) -> Clock:
+        duplicates = sorted({value for value in self.offsets if self.offsets.count(value) > 1})
+        if duplicates:
+            raise ValueError(f"clock offsets repeat: {duplicates}")
+        # Ascending enumeration is part of the contract: it keeps candidate order
+        # stable when a calibration narrows the set.
+        self.offsets = sorted(self.offsets)
         return self
 
 
-class Witness(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+class Calibration(_Record):
+    """A narrowed clock range, or an exact flash read off both cameras.
 
-    id: str = Field(min_length=1)
-    text: str = Field(min_length=1)
-    marking: str | None = Field(default=None, min_length=1)
-    destination: str | None = Field(default=None, min_length=1)
+    The exact flash carries ``timeA`` and ``timeB`` and its singleton offset must
+    equal ``timeB - timeA``. A blurred read carries the offsets only; a precise
+    value is never invented from an unreadable frame.
+    """
+
+    id: EvidenceId
+    offsets: list[int] = Field(min_length=1)
+    timeA: TimeOfDay | None = None
+    timeB: TimeOfDay | None = None
+
+    @model_validator(mode="after")
+    def _consistent(self) -> Calibration:
+        duplicates = sorted({value for value in self.offsets if self.offsets.count(value) > 1})
+        if duplicates:
+            raise ValueError(f"calibration offsets repeat: {duplicates}")
+        self.offsets = sorted(self.offsets)
+
+        if (self.timeA is None) != (self.timeB is None):
+            raise ValueError(
+                "an exact flash carries both timeA and timeB, or neither"
+            )
+        if self.timeA is None or self.timeB is None:
+            return self
+
+        flash = seconds_of_day(self.timeB) - seconds_of_day(self.timeA)
+        if flash < 0:
+            raise ValueError(
+                "flash times must be on the same day with timeB after timeA; "
+                "midnight crossings are not supported"
+            )
+        if len(self.offsets) != 1:
+            raise ValueError(
+                "an exact flash carries exactly one offset, the one the two "
+                "frames prove"
+            )
+        if self.offsets[0] != flash:
+            raise ValueError(
+                f"flash times give +{flash} s but the calibration offset is "
+                f"+{self.offsets[0]} s"
+            )
+        return self
 
 
-class SolveRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+class Witness(_Record):
+    """Soft evidence. It annotates scenarios and never changes feasibility.
+
+    An uncertain or unrecognized reference stays ``None`` and the sentence is
+    shown verbatim. Nothing here is inferred from the text by the solver.
+    """
+
+    id: EvidenceId
+    text: str
+    marking: str | None = None
+    destination: str | None = None
+
+
+class SolveRequest(_Record):
+    """The complete reviewed snapshot: the only body either route accepts."""
 
     departures: list[Departure]
     arrivals: list[Arrival]
@@ -134,69 +203,107 @@ class SolveRequest(BaseModel):
     witness: Witness | None = None
 
     @model_validator(mode="after")
-    def _check_snapshot(self) -> "SolveRequest":
-        if len(self.departures) != 2:
-            raise ValueError("Exactly two departure observations are required")
-        if len(self.arrivals) != 2:
-            raise ValueError("Exactly two arrival observations are required")
+    def _reviewed(self) -> SolveRequest:
+        if len(self.departures) != 2 or len(self.arrivals) != 2:
+            raise ValueError(
+                "a solve needs exactly two departures and two arrivals, "
+                f"got {len(self.departures)} and {len(self.arrivals)}"
+            )
 
-        ids = [departure.id for departure in self.departures]
-        ids.extend(arrival.id for arrival in self.arrivals)
-        ids.extend((self.travel.id, self.clock.id))
+        # Evidence ids are cited by the explanation layer, so they are unique
+        # across the whole snapshot, not just inside one list.
+        ids = [record.id for record in (*self.departures, *self.arrivals)]
+        ids += [self.travel.id, self.clock.id]
         if self.calibration is not None:
             ids.append(self.calibration.id)
         if self.witness is not None:
             ids.append(self.witness.id)
-        seen: set[str] = set()
-        for evidence_id in ids:
-            if evidence_id in seen:
-                raise ValueError(f"Repeated evidence ID: {evidence_id}")
-            seen.add(evidence_id)
+        repeated = sorted({value for value in ids if ids.count(value) > 1})
+        if repeated:
+            raise ValueError(f"evidence ids repeat across the snapshot: {repeated}")
+
+        for departure in self.departures:
+            if not departure.marking:
+                raise ValueError(
+                    f"departure {departure.id} needs its reviewed sticker "
+                    "marking before solving"
+                )
+            if not departure.item:
+                raise ValueError(
+                    f"departure {departure.id} needs its reviewed inventory item "
+                    "before solving"
+                )
 
         items = [departure.item for departure in self.departures]
         if len(set(items)) != len(items):
-            raise ValueError("Departure items must be unique inventory keys")
+            raise ValueError(
+                "each departure needs a unique inventory key; the same case "
+                "cannot be loaded twice"
+            )
 
         destinations = [arrival.destination for arrival in self.arrivals]
         if len(set(destinations)) != len(destinations):
-            raise ValueError("Arrival destinations must be distinct")
+            raise ValueError("arrivals need distinct destinations")
 
         if self.target.destination not in destinations:
-            raise ValueError(f"Unknown target destination: {self.target.destination}")
+            raise ValueError(
+                f"target destination {self.target.destination!r} does not match "
+                f"an arrival: {destinations}"
+            )
         if self.target.requiredItem not in items:
-            raise ValueError(f"Unknown target required item: {self.target.requiredItem}")
+            raise ValueError(
+                f"target required item {self.target.requiredItem!r} is not in the "
+                f"inventory: {items}"
+            )
 
-        markings = {departure.marking for departure in self.departures}
-        if self.witness is not None:
-            if self.witness.marking is not None and self.witness.marking not in markings:
-                raise ValueError("Witness marking must reference a departure marking or be null")
-            if self.witness.destination is not None and self.witness.destination not in destinations:
-                raise ValueError("Witness destination must reference an arrival destination or be null")
+        latest_departure = max(seconds_of_day(item.time) for item in self.departures)
+        earliest_arrival = min(seconds_of_day(item.time) for item in self.arrivals)
+        if earliest_arrival < latest_departure:
+            raise ValueError(
+                "arrivals must follow every departure on the same day; a "
+                "midnight crossing needs review and is not supported"
+            )
 
-        departure_seconds = [parse_time(departure.time) for departure in self.departures]
-        arrival_seconds = [parse_time(arrival.time) for arrival in self.arrivals]
-        if max(arrival_seconds) < min(departure_seconds):
-            raise ValueError("Midnight crossings are not supported; review the timestamps")
         return self
 
+
+# ------------------------------------------------------------------- responses
 
 SolveStatus = Literal["VERIFIED", "MISROUTED", "INCONCLUSIVE", "INCONSISTENT"]
 
 
 class Leg(BaseModel):
+    """One departure paired with one arrival under a shared offset."""
+
     departureId: str
     arrivalId: str
+    #: ``arrival.time - offset - departure.time``, in whole seconds.
     seconds: int
 
 
 class Scenario(BaseModel):
+    """One enumerated row, feasible or rejected.
+
+    ``witnessMatch`` is an independent annotation: it is computed for rejected
+    rows too and never feeds back into ``violations``.
+    """
+
     offset: int
+    #: Legs in departure-id order.
     legs: list[Leg]
+    #: Empty means feasible. ``CALIBRATION`` first, then ``MIN:<id>`` /
+    #: ``MAX:<id>`` per failed leg in departure order.
     violations: list[str]
-    witnessMatch: bool | None = None
+    witnessMatch: bool | None
 
 
-class SolveResponse(BaseModel):
+class SolveResult(BaseModel):
+    """Deterministic verdict. The UI never re-derives it and never sees a model.
+
+    ``scenarios`` holds every enumerated row; callers filter on
+    ``violations == []`` rather than on array position.
+    """
+
     status: SolveStatus
     feasibleCount: int
     assignmentCount: int

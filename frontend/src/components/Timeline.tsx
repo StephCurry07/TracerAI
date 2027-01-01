@@ -1,269 +1,480 @@
-import { motion, useReducedMotion } from "motion/react"
+import { useMemo, useState } from 'react'
+import { motion, useReducedMotion } from 'motion/react'
+import { Play } from 'lucide-react'
+import type { Scenario } from '@/api/contracts'
+import {
+  PAD_X,
+  domainFor,
+  routePath,
+  routePointAt,
+  ticksFor,
+  xAt,
+} from '@/lib/timeline'
+import {
+  arrivalById,
+  departureById,
+  isFeasible,
+  scenarioKey,
+} from '@/lib/scenarios'
+import { clock, corrected, formatOffset, seconds } from '@/lib/time'
+import { useAnimatedNumber } from '@/lib/useAnimatedNumber'
+import { useInvestigation } from '@/state/investigation'
+import { Button } from './ui/Button'
+import { Panel } from './ui/Panel'
 
-import type { SolveRequest, SolveResult } from "@/api/contracts"
-import { EASE_OUT } from "@/lib/motion"
-import { formatSeconds, seconds } from "@/lib/timeline"
-import { cn } from "@/lib/utils"
+const WIDTH = 980
+const HEIGHT = 258
+const AXIS_Y = 34
+const DESK_Y = 104
+const DOCK_Y = 198
 
-const VIEW_W = 760
-const VIEW_H = 240
-const PAD_L = 76
-const PAD_R = 40
-const DESK_Y = 88
-const DOCK_Y = 172
+export function Timeline() {
+  const reviewed = useInvestigation((state) => state.reviewed)
+  const result = useInvestigation((state) => state.result)
+  const inspectedOffset = useInvestigation((state) => state.inspectedOffset)
+  const inspectedRow = useInvestigation((state) => state.selectedScenario)
+  const inspectOffset = useInvestigation((state) => state.inspectOffset)
+  const selectScenario = useInvestigation((state) => state.selectScenario)
+  const reduce = useReducedMotion()
 
-interface TimelineProps {
-  snapshot: SolveRequest
-  result: SolveResult
-  inspectedOffset: number | null
-  onInspectOffset: (offset: number) => void
-}
-
-function clamp(value: number, min: number, max: number) {
-  return Math.min(Math.max(value, min), max)
-}
-
-export function Timeline({ snapshot, result, inspectedOffset, onInspectOffset }: TimelineProps) {
-  const reduceMotion = useReducedMotion()
-  const activeOffset = inspectedOffset ?? snapshot.clock.offsets[0] ?? 0
-  const deskTimes = snapshot.departures.map((departure) => seconds(departure.time))
-  const domainTimes = [
-    ...deskTimes,
-    ...snapshot.clock.offsets.flatMap((offset) =>
-      snapshot.arrivals.map((arrival) => seconds(arrival.time) - offset),
-    ),
-  ]
-  const start = Math.min(...domainTimes) - 1
-  const end = Math.max(...domainTimes) + 1
-  const span = Math.max(1, end - start)
-  const xAt = (time: number) => PAD_L + ((VIEW_W - PAD_L - PAD_R) * (time - start)) / span
-
-  const departures = snapshot.departures.map((departure) => ({
-    ...departure,
-    x: xAt(seconds(departure.time)),
-  }))
-  const arrivals = snapshot.arrivals.map((arrival) => {
-    const recorded = seconds(arrival.time)
-    const corrected = recorded - activeOffset
-    return { ...arrival, recorded, corrected, x: xAt(corrected) }
+  // Dragging follows the pointer; a stepped change eases over 260 ms.
+  const [dragging, setDragging] = useState(false)
+  const [replayKey, setReplayKey] = useState(0)
+  const displayOffset = useAnimatedNumber(inspectedOffset, {
+    duration: 0.26,
+    enabled: !dragging,
   })
-  const departureById = new Map(departures.map((departure) => [departure.id, departure]))
-  const arrivalById = new Map(arrivals.map((arrival) => [arrival.id, arrival]))
-  const offsetScenarios = result.scenarios.filter((scenario) => scenario.offset === activeOffset)
-  const feasibleAtOffset = offsetScenarios.filter((scenario) => scenario.violations.length === 0).length
-  const ticks = Array.from({ length: span + 1 }, (_, index) => start + index)
-  const midY = (DESK_Y + DOCK_Y) / 2
+
+  const domain = useMemo(() => domainFor(reviewed, result), [reviewed, result])
+  const ticks = useMemo(() => ticksFor(domain), [domain])
+
+  const inspectable = useMemo(() => {
+    const offsets = new Set<number>()
+    result?.scenarios.forEach((scenario) => offsets.add(scenario.offset))
+    if (offsets.size === 0) reviewed.clock.offsets.forEach((value) => offsets.add(value))
+    return [...offsets].sort((a, b) => a - b)
+  }, [result, reviewed.clock.offsets])
+
+  const rows = useMemo(
+    () =>
+      (result?.scenarios ?? []).filter(
+        (scenario) => scenario.offset === inspectedOffset,
+      ),
+    [result, inspectedOffset],
+  )
+
+  const selectedFeasible = useMemo(() => {
+    const chosen = rows.find((scenario) => scenarioKey(scenario) === inspectedRow)
+    if (chosen && isFeasible(chosen)) return chosen
+    return rows.find(isFeasible) ?? null
+  }, [rows, inspectedRow])
+
+  const contiguous =
+    inspectable.length > 1 &&
+    inspectable.every(
+      (value, index) => index === 0 || value === inspectable[index - 1] + 1,
+    )
 
   return (
-    <section className="panel-card overflow-hidden" aria-label="Reconstruction timeline">
-      <div className="flex flex-wrap items-start justify-between gap-3 px-5 pb-2 pt-5">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="font-display text-[17px] font-semibold tracking-[-0.02em] text-slate-900">
-              Reconstruction timeline
-            </h2>
-            <span className="rounded-full border border-indigo-200/80 bg-indigo-50 px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.12em] text-indigo-600 shadow-sm shadow-indigo-500/10">
-              Possible reconstruction
-            </span>
-          </div>
-          <p className="mt-1 text-xs text-slate-500">
-            Recorded dock times corrected by the inspected offset · preview only
-          </p>
-        </div>
-        <div className="flex items-center gap-1 rounded-xl border border-slate-200/80 bg-slate-100/80 p-1">
-          <span className="px-2 text-[9px] font-bold uppercase tracking-[0.16em] text-slate-400">Inspect</span>
-          {snapshot.clock.offsets.map((value) => {
-            const active = value === activeOffset
-            return (
+    <Panel
+      title="Reconstruction"
+      hint="Desk clock above, loading camera corrected below."
+      actions={
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={!selectedFeasible}
+          onClick={() => setReplayKey((key) => key + 1)}
+          title={
+            selectedFeasible
+              ? 'Replay this route (animation only, no new solve)'
+              : 'No feasible route to replay at this offset'
+          }
+        >
+          <Play aria-hidden className="size-3" />
+          Replay
+        </Button>
+      }
+      bodyClassName="p-0"
+    >
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line/40 px-3.5 py-2">
+        <span className="text-[10px] uppercase tracking-[0.12em] text-muted">
+          Clock offset
+        </span>
+        {contiguous ? (
+          <input
+            type="range"
+            className="offset-range h-1 w-40 cursor-pointer"
+            min={inspectable[0]}
+            max={inspectable[inspectable.length - 1]}
+            step={1}
+            value={inspectedOffset}
+            aria-label="Inspected clock offset in seconds"
+            aria-valuetext={formatOffset(inspectedOffset)}
+            title={`${formatOffset(inspectable[0])} to ${formatOffset(
+              inspectable[inspectable.length - 1],
+            )}`}
+            onPointerDown={() => setDragging(true)}
+            onPointerUp={() => setDragging(false)}
+            onPointerCancel={() => setDragging(false)}
+            onBlur={() => setDragging(false)}
+            onChange={(event) => inspectOffset(Number(event.target.value))}
+          />
+        ) : (
+          <div className="flex flex-wrap gap-1" role="group" aria-label="Inspected clock offset">
+            {inspectable.map((offset) => (
               <button
-                key={value}
+                key={offset}
                 type="button"
-                aria-pressed={active}
-                onClick={() => onInspectOffset(value)}
-                className={cn(
-                  "relative rounded-lg px-2.5 py-1 font-mono text-xs tabular-nums transition-colors",
-                  active ? "font-semibold text-indigo-700" : "text-slate-500 hover:text-slate-900",
-                )}
+                aria-pressed={offset === inspectedOffset}
+                onClick={() => inspectOffset(offset)}
+                className={
+                  offset === inspectedOffset
+                    ? 'tnum rounded-md border border-accent/70 bg-accent/15 px-2 py-0.5 font-mono text-[11px] text-focus'
+                    : 'tnum rounded-md border border-line/60 px-2 py-0.5 font-mono text-[11px] text-muted hover:text-ink'
+                }
               >
-                {active ? (
-                  <motion.span
-                    layoutId="timeline-offset-pill"
-                    className="absolute inset-0 rounded-lg border border-indigo-200 bg-white shadow-sm shadow-indigo-500/10"
-                    transition={reduceMotion ? { duration: 0 } : { type: "spring", stiffness: 480, damping: 34 }}
-                  />
-                ) : null}
-                <span className="relative">+{value} s</span>
+                {formatOffset(offset)}
               </button>
-            )
-          })}
-        </div>
+            ))}
+          </div>
+        )}
+        <span className="tnum font-mono text-xs text-ink">
+          {formatOffset(inspectedOffset)}
+        </span>
+        <span className="ml-auto text-[10px] text-muted">
+          Preview only · the verdict is unchanged
+        </span>
       </div>
 
-      <div className="px-2 pt-1">
-        <svg
-          viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
-          className="h-auto w-full"
-          role="img"
-          aria-label={`Timeline preview at +${activeOffset} seconds offset`}
-        >
-          <defs>
-            <linearGradient id="route-feasible" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="#6366F1" />
-              <stop offset="100%" stopColor="#8B5CF6" />
-            </linearGradient>
-            <filter id="route-glow" x="-30%" y="-30%" width="160%" height="160%">
-              <feGaussianBlur stdDeviation="2.4" result="blur" />
-              <feMerge>
-                <feMergeNode in="blur" />
-                <feMergeNode in="SourceGraphic" />
-              </feMerge>
-            </filter>
-          </defs>
+      <figure className="m-0 pb-2 pt-1">
+        {/* Narrow windows scroll the plot instead of shrinking the labels. */}
+        <div className="overflow-x-auto px-3">
+          <svg
+            viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+            className="h-auto w-full min-w-[760px]"
+            role="img"
+            aria-labelledby="timeline-title timeline-desc"
+          >
+          <title id="timeline-title">
+            Desk departures and loading-camera arrivals at{' '}
+            {formatOffset(inspectedOffset)}
+          </title>
+          <desc id="timeline-desc">
+            Desk events appear at their recorded times. Loading events appear at
+            their recorded time corrected by the inspected offset. Curves are
+            possible reconstructions of walking routes, not filmed movement.
+          </desc>
 
-          {ticks.map((tick) => (
-            <line
-              key={tick}
-              x1={xAt(tick)}
-              x2={xAt(tick)}
-              y1={28}
-              y2={VIEW_H - 28}
-              stroke="rgba(15,23,42,0.055)"
-              strokeWidth="1"
-            />
-          ))}
-
-          <line x1={PAD_L} x2={VIEW_W - PAD_R} y1={DESK_Y} y2={DESK_Y} stroke="rgba(15,23,42,0.10)" strokeWidth="1" />
-          <line x1={PAD_L} x2={VIEW_W - PAD_R} y1={DOCK_Y} y2={DOCK_Y} stroke="rgba(15,23,42,0.10)" strokeWidth="1" />
-
-          <text x="14" y={DESK_Y + 4} fill="#0F172A" fontSize="11" fontWeight="700">
-            Desk
-          </text>
-          <text x="14" y={DESK_Y + 18} fill="#94A3B8" fontSize="9" fontWeight="500">
-            Camera A · reference
-          </text>
-          <text x="14" y={DOCK_Y + 4} fill="#0F172A" fontSize="11" fontWeight="700">
-            Dock
-          </text>
-          <text x="14" y={DOCK_Y + 18} fill="#94A3B8" fontSize="9" fontWeight="500">
-            Camera B · corrected
-          </text>
-
-          {offsetScenarios.map((scenario, scenarioIndex) => {
-            const rejected = scenario.violations.length > 0
-            return scenario.legs.map((leg, legIndex) => {
-              const departure = departureById.get(leg.departureId)
-              const arrival = arrivalById.get(leg.arrivalId)
-              if (!departure || !arrival) return null
-              const path = `M ${departure.x} ${DESK_Y} C ${departure.x} ${midY}, ${arrival.x} ${midY}, ${arrival.x} ${DOCK_Y}`
-              return (
-                <motion.path
-                  key={`${activeOffset}-${scenarioIndex}-${legIndex}`}
-                  d={path}
-                  fill="none"
-                  stroke={rejected ? "#E11D48" : "url(#route-feasible)"}
-                  strokeWidth={rejected ? 1.5 : 2.6}
-                  strokeLinecap="round"
-                  strokeDasharray={rejected ? "5 6" : undefined}
-                  filter={rejected ? undefined : "url(#route-glow)"}
-                  initial={reduceMotion ? false : { pathLength: 0, opacity: 0 }}
-                  animate={{ pathLength: 1, opacity: rejected ? 0.45 : 0.95 }}
-                  transition={{
-                    duration: reduceMotion ? 0 : 0.65,
-                    delay: reduceMotion ? 0 : 0.06 + scenarioIndex * 0.08 + legIndex * 0.06,
-                    ease: EASE_OUT,
-                  }}
-                />
-              )
-            })
-          })}
-
-          {departures.map((departure) => (
-            <g key={departure.id}>
-              <motion.circle
-                cx={departure.x}
-                cy={DESK_Y}
-                r={5}
-                fill="#0F172A"
-                stroke="#FFFFFF"
-                strokeWidth="2.5"
-                initial={reduceMotion ? false : { scale: 0, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                transition={{ type: "spring", stiffness: 480, damping: 26 }}
-                style={{ transformBox: "fill-box", transformOrigin: "center" }}
-              />
-              <text x={departure.x} y={DESK_Y - 38} textAnchor="middle" fill="#0F172A" fontSize="10" fontWeight="700">
-                {departure.id}
-              </text>
-              <text x={departure.x} y={DESK_Y - 25} textAnchor="middle" fill="#64748B" fontSize="9" fontWeight="500">
-                {departure.marking} → {departure.item}
-              </text>
-              <text
-                x={departure.x}
-                y={DESK_Y - 12}
-                textAnchor="middle"
-                fill="#334155"
-                fontSize="9.5"
-                fontFamily="'JetBrains Mono Variable', monospace"
-              >
-                {departure.time}
-              </text>
-            </g>
-          ))}
-
-          {arrivals.map((arrival) => {
-            const labelX = clamp(arrival.x, 62, VIEW_W - 62)
+          {ticks.map((tick) => {
+            const x = xAt(tick, domain, WIDTH)
             return (
-              <g key={arrival.id}>
-                <circle cx={arrival.x} cy={DOCK_Y} r={12} fill="rgba(79,70,229,0.10)" />
-                <motion.circle
-                  cx={arrival.x}
-                  cy={DOCK_Y}
-                  r={5}
-                  fill="#4F46E5"
-                  stroke="#FFFFFF"
-                  strokeWidth="2.5"
-                  initial={reduceMotion ? false : { scale: 0, opacity: 0 }}
-                  animate={{ scale: 1, opacity: 1 }}
-                  transition={{ type: "spring", stiffness: 480, damping: 26, delay: reduceMotion ? 0 : 0.05 }}
-                  style={{ transformBox: "fill-box", transformOrigin: "center" }}
+              <g key={`tick-${tick}`}>
+                <line
+                  x1={x}
+                  y1={AXIS_Y + 8}
+                  x2={x}
+                  y2={DOCK_Y + 10}
+                  stroke="var(--color-line)"
+                  strokeOpacity={0.35}
+                  strokeWidth={1}
                 />
-                <text x={labelX} y={DOCK_Y + 26} textAnchor="middle" fill="#0F172A" fontSize="10" fontWeight="700">
-                  {arrival.id} · {arrival.destination}
-                </text>
                 <text
-                  x={labelX}
-                  y={DOCK_Y + 39}
+                  x={x}
+                  y={AXIS_Y - 4}
                   textAnchor="middle"
-                  fill="#64748B"
-                  fontSize="9"
-                  fontFamily="'JetBrains Mono Variable', monospace"
+                  fontSize={10}
+                  fill="var(--color-muted)"
+                  fontFamily="var(--font-mono)"
                 >
-                  B {arrival.time}
-                </text>
-                <text
-                  x={labelX}
-                  y={DOCK_Y + 51}
-                  textAnchor="middle"
-                  fill="#4F46E5"
-                  fontSize="9"
-                  fontWeight="600"
-                  fontFamily="'JetBrains Mono Variable', monospace"
-                >
-                  A {formatSeconds(arrival.corrected)}
+                  {clock(tick)}
                 </text>
               </g>
             )
           })}
-        </svg>
-      </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-900/[0.06] px-5 py-3 text-[11px] text-slate-500">
-        <span>
-          Inspecting <span className="font-mono font-semibold text-slate-900 tabular-nums">+{activeOffset} s</span> ·{" "}
-          {feasibleAtOffset} feasible of {offsetScenarios.length} scenarios at this offset
-        </span>
-        <span>Preview only — the global verdict stays tied to the full snapshot.</span>
-      </div>
-    </section>
+          <text x={12} y={DESK_Y - 34} fontSize={10} fill="var(--color-muted)">
+            DESK · reference clock
+          </text>
+          <line
+            x1={PAD_X - 12}
+            y1={DESK_Y}
+            x2={WIDTH - PAD_X + 12}
+            y2={DESK_Y}
+            stroke="var(--color-line)"
+            strokeOpacity={0.5}
+          />
+          <text x={12} y={DOCK_Y + 40} fontSize={10} fill="var(--color-muted)">
+            LOADING · corrected
+          </text>
+          <line
+            x1={PAD_X - 12}
+            y1={DOCK_Y}
+            x2={WIDTH - PAD_X + 12}
+            y2={DOCK_Y}
+            stroke="var(--color-line)"
+            strokeOpacity={0.5}
+          />
+
+          {rows.map((scenario) => (
+            <ScenarioRoutes
+              key={scenarioKey(scenario)}
+              scenario={scenario}
+              domain={domain}
+              displayOffset={displayOffset}
+              selected={scenarioKey(scenario) === inspectedRow}
+              replay={selectedFeasible !== null && scenarioKey(scenario) === scenarioKey(selectedFeasible)}
+              replayKey={replayKey}
+              onSelect={() => selectScenario(scenarioKey(scenario))}
+            />
+          ))}
+
+          {reviewed.departures.map((departure) => {
+            const x = xAt(seconds(departure.time), domain, WIDTH)
+            return (
+              <g key={departure.id}>
+                <circle
+                  cx={x}
+                  cy={DESK_Y}
+                  r={5}
+                  fill="var(--color-ink)"
+                  stroke="var(--color-canvas)"
+                  strokeWidth={1.5}
+                />
+                <text
+                  x={x}
+                  y={DESK_Y - 22}
+                  textAnchor="middle"
+                  fontSize={11}
+                  fill="var(--color-ink)"
+                  fontFamily="var(--font-mono)"
+                >
+                  {departure.id} · {departure.time}
+                </text>
+                <text
+                  x={x}
+                  y={DESK_Y - 9}
+                  textAnchor="middle"
+                  fontSize={10}
+                  fill="var(--color-muted)"
+                >
+                  {departure.marking ?? 'marking unknown'} → {departure.item}
+                </text>
+              </g>
+            )
+          })}
+
+          {reviewed.arrivals.map((arrival) => {
+            const x = xAt(seconds(arrival.time) - displayOffset, domain, WIDTH)
+            const isTarget =
+              arrival.destination === reviewed.target.destination
+            return (
+              <g key={arrival.id}>
+                <rect
+                  x={x - 4.5}
+                  y={DOCK_Y - 4.5}
+                  width={9}
+                  height={9}
+                  fill="var(--color-muted)"
+                  stroke="var(--color-canvas)"
+                  strokeWidth={1.5}
+                  transform={`rotate(45 ${x} ${DOCK_Y})`}
+                />
+                <text
+                  x={x}
+                  y={DOCK_Y + 20}
+                  textAnchor="middle"
+                  fontSize={11}
+                  fill="var(--color-ink)"
+                  fontFamily="var(--font-mono)"
+                >
+                  {arrival.id} · {corrected(arrival.time, inspectedOffset)} (
+                  {formatOffset(inspectedOffset)})
+                </text>
+                <text
+                  x={x}
+                  y={DOCK_Y + 33}
+                  textAnchor="middle"
+                  fontSize={10}
+                  fill="var(--color-muted)"
+                >
+                  recorded {arrival.time} · {arrival.destination}
+                  {isTarget ? ' · target' : ''}
+                </text>
+              </g>
+            )
+          })}
+          </svg>
+        </div>
+
+        <figcaption className="flex flex-wrap items-center justify-between gap-2 px-4 pt-1 text-[10px] text-muted">
+          <span>
+            Possible reconstruction · the corridor was not filmed. Dock times are
+            shown recorded and corrected.
+          </span>
+          <span className="flex items-center gap-3">
+            <LegendKey className="bg-ink" shape="circle" label="Observed" />
+            <LegendKey className="bg-accent" shape="line" label="Feasible route" />
+            <LegendKey
+              className="bg-rejected"
+              shape="line"
+              label="Rejected by a bound"
+            />
+            {reduce ? null : (
+              <span className="text-muted/80">Drag the offset to preview</span>
+            )}
+          </span>
+        </figcaption>
+      </figure>
+    </Panel>
+  )
+}
+
+function ScenarioRoutes({
+  scenario,
+  domain,
+  displayOffset,
+  selected,
+  replay,
+  replayKey,
+  onSelect,
+}: {
+  scenario: Scenario
+  domain: { start: number; end: number }
+  displayOffset: number
+  selected: boolean
+  replay: boolean
+  replayKey: number
+  onSelect: () => void
+}) {
+  const reviewed = useInvestigation((state) => state.reviewed)
+  const reduce = useReducedMotion()
+  const feasible = isFeasible(scenario)
+
+  // Redundant pointer shortcut: the scenario table is the keyboard path.
+  return (
+    <motion.g
+      onClick={onSelect}
+      className="cursor-pointer"
+      initial={reduce ? false : { opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.22, ease: 'easeOut' }}
+    >
+      {scenario.legs.map((leg, index) => {
+        const departure = departureById(reviewed, leg.departureId)
+        const arrival = arrivalById(reviewed, leg.arrivalId)
+        if (!departure || !arrival) return null
+        const x1 = xAt(seconds(departure.time), domain, WIDTH)
+        const x2 = xAt(seconds(arrival.time) - displayOffset, domain, WIDTH)
+        const d = routePath(x1, DESK_Y + 6, x2, DOCK_Y - 6)
+        // Stagger labels along the curve so crossing routes stay readable.
+        const label = routePointAt(
+          index === 0 ? 0.3 : 0.68,
+          x1,
+          DESK_Y + 6,
+          x2,
+          DOCK_Y - 6,
+        )
+        return (
+          <g key={`${leg.departureId}-${leg.arrivalId}`}>
+            <path
+              d={d}
+              fill="none"
+              stroke={feasible ? 'var(--color-accent)' : 'var(--color-rejected)'}
+              strokeWidth={selected ? 3 : feasible ? 1.6 : 1.2}
+              strokeOpacity={feasible ? (selected ? 0.95 : 0.5) : 0.45}
+              strokeDasharray={feasible && selected ? undefined : '5 4'}
+            />
+            {replay && replayKey > 0 ? (
+              <RouteStroke
+                key={`replay-${replayKey}`}
+                d={d}
+                rejected={!feasible}
+                reduced={reduce ?? false}
+              />
+            ) : null}
+            {selected ? (
+              <g>
+                {/* A small chip keeps the duration readable where routes cross. */}
+                <rect
+                  x={label.x - 14}
+                  y={label.y - 7.5}
+                  width={28}
+                  height={15}
+                  rx={3}
+                  fill="var(--color-canvas)"
+                  fillOpacity={0.92}
+                  stroke="var(--color-line)"
+                  strokeOpacity={0.5}
+                />
+                <text
+                  x={label.x}
+                  y={label.y + 3.5}
+                  textAnchor="middle"
+                  fontSize={10}
+                  fill={feasible ? 'var(--color-focus)' : 'var(--color-rejected)'}
+                  fontFamily="var(--font-mono)"
+                >
+                  {leg.seconds} s
+                </text>
+              </g>
+            ) : null}
+          </g>
+        )
+      })}
+    </motion.g>
+  )
+}
+
+/**
+ * Temporary replay overlay (FRONTEND.md §8). The permanent line stays static, so
+ * the final frame is correct with animations disabled.
+ */
+function RouteStroke({
+  d,
+  rejected,
+  reduced,
+}: {
+  d: string
+  rejected: boolean
+  reduced: boolean
+}) {
+  return (
+    <motion.path
+      d={d}
+      fill="none"
+      stroke={rejected ? 'var(--color-rejected)' : 'var(--color-focus)'}
+      strokeWidth={3.5}
+      strokeLinecap="round"
+      pointerEvents="none"
+      initial={reduced ? false : { pathLength: 0 }}
+      animate={{ pathLength: 1 }}
+      transition={{ duration: reduced ? 0 : 0.6, ease: 'easeOut' }}
+      aria-hidden
+    />
+  )
+}
+
+function LegendKey({
+  className,
+  shape,
+  label,
+}: {
+  className: string
+  shape: 'circle' | 'line'
+  label: string
+}) {
+  return (
+    <span className="flex items-center gap-1">
+      <span
+        aria-hidden
+        className={
+          shape === 'circle'
+            ? `size-2 rounded-full ${className}`
+            : `h-0.5 w-4 ${className}`
+        }
+      />
+      {label}
+    </span>
   )
 }

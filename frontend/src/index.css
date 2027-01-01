@@ -1,118 +1,98 @@
-@import "tailwindcss";
-@import "tw-animate-css";
+@import 'tailwindcss';
 
-:root {
-  --canvas: #f2f4fb;
-  --panel: #ffffff;
-  --line: #d9e0ee;
-  --ink: #0b1220;
-  --muted: #5b667c;
-  --accent: #4f46e5;
-  --focus: #6366f1;
-  --verified: #059669;
-  --uncertain: #d97706;
-  --rejected: #e11d48;
-  --conflict: #7c3aed;
+/*
+ * Visual system · FRONTEND.md §4.
+ * Tokens live in Tailwind's `--color-*` namespace so utilities (bg-panel,
+ * text-muted, border-line) and SVG attributes (var(--color-accent)) agree.
+ */
+@theme {
+  --color-canvas: #080c14;
+  --color-panel: #111827;
+  --color-line: #334155;
+  --color-ink: #f8fafc;
+  --color-muted: #cbd5e1;
+  --color-accent: #3b82f6;
+  --color-focus: #93c5fd;
+  --color-verified: #10b981;
+  --color-uncertain: #f59e0b;
+  --color-rejected: #ef4444;
+  --color-conflict: #c4b5fd;
+
+  --font-sans:
+    'Geist', ui-sans-serif, system-ui, 'Segoe UI', Roboto, Helvetica, Arial,
+    sans-serif;
+  --font-mono:
+    'Geist Mono', ui-monospace, 'SFMono-Regular', 'Cascadia Mono', Consolas,
+    monospace;
+
+  --radius-panel: 12px;
 }
 
-@theme inline {
-  --color-canvas: var(--canvas);
-  --color-panel: var(--panel);
-  --color-line: var(--line);
-  --color-ink: var(--ink);
-  --color-muted: var(--muted);
-  --color-accent: var(--accent);
-  --color-focus: var(--focus);
-  --color-verified: var(--verified);
-  --color-uncertain: var(--uncertain);
-  --color-rejected: var(--rejected);
-  --color-conflict: var(--conflict);
-  --font-sans: "Manrope Variable", "Manrope", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-display: "Sora Variable", "Sora", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+html,
+body,
+#root {
+  min-height: 100%;
+  background-color: var(--color-canvas);
 }
 
-@layer base {
-  html {
-    color-scheme: light;
-  }
-
-  body {
-    margin: 0;
-    min-height: 100vh;
-    background: var(--canvas);
-    color: var(--ink);
-    font-family: var(--font-sans);
-    -webkit-font-smoothing: antialiased;
-    text-rendering: optimizeLegibility;
-  }
-
-  * {
-    scrollbar-width: thin;
-    scrollbar-color: rgba(15, 23, 42, 0.18) transparent;
-  }
-
-  ::selection {
-    background: rgba(79, 70, 229, 0.16);
-    color: var(--ink);
-  }
-
-  :focus-visible {
-    outline: 2px solid var(--focus);
-    outline-offset: 2px;
-  }
+body {
+  margin: 0;
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
-.panel-card {
-  border-radius: 1rem;
-  border: 1px solid rgba(15, 23, 42, 0.08);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.92) 0%, rgba(255, 255, 255, 0.72) 100%);
-  backdrop-filter: blur(22px) saturate(140%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.9),
-    0 24px 60px -36px rgba(30, 41, 59, 0.32),
-    0 2px 6px rgba(15, 23, 42, 0.04);
+/* Clocks and durations always use tabular figures so digits do not jitter. */
+.tnum {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
 }
 
-.bg-grid {
-  background-image:
-    linear-gradient(to right, rgba(15, 23, 42, 0.045) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(15, 23, 42, 0.045) 1px, transparent 1px);
-  background-size: 54px 54px;
-  mask-image: radial-gradient(ellipse 85% 65% at 50% 0%, black 20%, transparent 80%);
+/* One visible focus treatment, used by every interactive element. */
+:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+  border-radius: 6px;
 }
 
-.bg-noise {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
-  opacity: 0.035;
-  mix-blend-mode: multiply;
-}
-
-.text-gradient {
-  background: linear-gradient(120deg, #1e1b4b 0%, #4338ca 48%, #7c3aed 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
-@keyframes gradient-pan {
-  0% {
-    background-position: 0% 50%;
-  }
-  50% {
-    background-position: 100% 50%;
-  }
-  100% {
-    background-position: 0% 50%;
-  }
-}
-
-.animate-gradient-pan {
-  animation: gradient-pan 6s ease infinite;
+::selection {
+  background-color: color-mix(in oklab, var(--color-accent) 45%, transparent);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-gradient-pan {
-    animation: none;
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Offset scrubber: one accent colour, no custom thumb artwork. */
+.offset-range {
+  accent-color: var(--color-accent);
+}
+
+/* Evidence drawer, 160 ms fade plus 8 px translate (FRONTEND.md §8). */
+.sheet-overlay {
+  animation: sheet-fade 160ms ease-out;
+}
+.sheet-content {
+  animation: sheet-slide 160ms ease-out;
+}
+@keyframes sheet-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes sheet-slide {
+  from {
+    opacity: 0;
+    transform: translateX(8px);
   }
 }

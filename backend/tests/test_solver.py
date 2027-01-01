@@ -167,7 +167,6 @@ def test_reversed_bounds_return_422_then_valid_11_to_11_returns_inconsistent(cli
         lambda request: request["arrivals"].pop(),
         lambda request: request["departures"][0].pop("time"),
         lambda request: request["arrivals"][0].update({"marking": "circle"}),
-        lambda request: request["clock"].update({"offsets": [7, 5, 6]}),
         lambda request: request["clock"].update({"offsets": [5, 5, 7]}),
         lambda request: request["clock"].update({"offsets": []}),
         lambda request: request["departures"][0].update({"time": "4:02:10"}),
@@ -215,16 +214,18 @@ def test_exact_calibration_mismatch_returns_422(client: TestClient) -> None:
     assert response.status_code == 422
 
 
-def test_unknown_witness_references_return_422(client: TestClient) -> None:
+def test_unresolved_witness_references_are_kept_and_return_null_match(client: TestClient) -> None:
     request = _request("witness")
     request["witness"]["marking"] = "diamonds"
     response = client.post("/api/solve", json=request)
-    assert response.status_code == 422
+    assert response.status_code == 200
+    assert all(scenario["witnessMatch"] is None for scenario in response.json()["scenarios"])
 
     request = _request("witness")
     request["witness"]["destination"] = "west"
     response = client.post("/api/solve", json=request)
-    assert response.status_code == 422
+    assert response.status_code == 200
+    assert all(scenario["witnessMatch"] is None for scenario in response.json()["scenarios"])
 
     request = _request("witness")
     request["witness"]["marking"] = None
@@ -232,3 +233,11 @@ def test_unknown_witness_references_return_422(client: TestClient) -> None:
     response = client.post("/api/solve", json=request)
     assert response.status_code == 200
     assert all(scenario["witnessMatch"] is None for scenario in response.json()["scenarios"])
+
+
+def test_unsorted_clock_offsets_are_sorted_on_the_way_in(client: TestClient) -> None:
+    request = _request("ambiguous")
+    request["clock"]["offsets"] = [7, 5, 6]
+    response = client.post("/api/solve", json=request)
+    assert response.status_code == 200
+    assert response.json() == _fixture("ambiguous")["response"]

@@ -1,30 +1,24 @@
+from collections.abc import Mapping
 from itertools import permutations
+from typing import Any
 
-from app.models import Leg, Scenario, SolveRequest, SolveResponse, SolveStatus
-from app.time_utils import parse_time
+from app.decision import target_arrival_id, target_item_for_scenario
+from app.models import Leg, Scenario, SolveRequest, SolveResult, SolveStatus, seconds_of_day
 
-
-def target_arrival_id(snapshot: SolveRequest) -> str:
-    for arrival in snapshot.arrivals:
-        if arrival.destination == snapshot.target.destination:
-            return arrival.id
-    raise ValueError("Target destination does not match an arrival")
+__all__ = ["solve", "target_arrival_id", "target_item_for_scenario"]
 
 
-def target_item_for_scenario(snapshot: SolveRequest, scenario: Scenario) -> str:
-    arrival_id = target_arrival_id(snapshot)
-    departure_id = next(leg.departureId for leg in scenario.legs if leg.arrivalId == arrival_id)
-    return next(departure.item for departure in snapshot.departures if departure.id == departure_id)
+def solve(snapshot: SolveRequest | Mapping[str, Any]) -> SolveResult:
+    if isinstance(snapshot, Mapping):
+        snapshot = SolveRequest.model_validate(snapshot)
 
-
-def solve(snapshot: SolveRequest) -> SolveResponse:
     departures = sorted(snapshot.departures, key=lambda departure: departure.id)
     departures_by_id = {departure.id: departure for departure in departures}
     arrivals_by_id = {arrival.id: arrival for arrival in snapshot.arrivals}
     arrival_ids = sorted(arrivals_by_id)
 
-    departure_seconds = {departure.id: parse_time(departure.time) for departure in departures}
-    arrival_seconds = {arrival_id: parse_time(arrival.time) for arrival_id, arrival in arrivals_by_id.items()}
+    departure_seconds = {departure.id: seconds_of_day(departure.time) for departure in departures}
+    arrival_seconds = {arrival_id: seconds_of_day(arrival.time) for arrival_id, arrival in arrivals_by_id.items()}
 
     offsets = list(snapshot.clock.offsets)
     calibration_offsets = set(snapshot.calibration.offsets) if snapshot.calibration is not None else None
@@ -99,7 +93,7 @@ def solve(snapshot: SolveRequest) -> SolveResponse:
     else:
         status = "MISROUTED"
 
-    return SolveResponse(
+    return SolveResult(
         status=status,
         feasibleCount=len(survivors),
         assignmentCount=len(assignments),

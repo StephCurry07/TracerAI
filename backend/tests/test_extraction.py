@@ -28,6 +28,7 @@ def _multipart(
     contents: list[bytes] | None = None,
     filenames: list[str] | None = None,
     witness: str | None = None,
+    extra_data: dict[str, str] | None = None,
 ):
     if contents is None:
         contents = [bytes([index]) for index in range(len(manifest))]
@@ -40,6 +41,8 @@ def _multipart(
     data = {"manifest": json.dumps(manifest)}
     if witness is not None:
         data["witness"] = witness
+    if extra_data:
+        data.update(extra_data)
     return files, data
 
 
@@ -426,7 +429,7 @@ def test_extract_live_then_cached_and_never_reuses_different_image(
         "destination": "north",
     }
     assert len(vision.calls) == 4
-    assert witness_adapter.calls == [witness_text]
+    assert witness_adapter.calls == []
 
     failing_vision = FakeVisionAdapter(error=RuntimeError("model offline"))
     failing_witness = FakeWitnessAdapter(error=RuntimeError("model offline"))
@@ -477,19 +480,103 @@ def test_extract_returns_503_without_adapter_or_cache(app: FastAPI, client: Test
     assert "manual" in response.json()["detail"].lower()
 
 
-def test_extract_witness_unavailable_returns_503(app: FastAPI, client: TestClient) -> None:
+def test_extract_witness_parses_offline_without_model(
+    app: FastAPI,
+    client: TestClient,
+) -> None:
     vision = FakeVisionAdapter(_standard_observations())
     app.dependency_overrides[get_vision_adapter] = lambda: vision
     app.dependency_overrides[get_witness_adapter] = lambda: None
-    files, data = _multipart(_manifest(), witness="I think the stripes went north.")
-    response = client.post("/api/extract", files=files, data=data)
-    assert response.status_code == 503
-
-    app.dependency_overrides[get_vision_adapter] = lambda: None
-    files, data = _multipart(_manifest())
+    witness_text = "I think the stripes went north."
+    files, data = _multipart(_manifest(), witness=witness_text)
     response = client.post("/api/extract", files=files, data=data)
     assert response.status_code == 200
-    assert response.json()["mode"] == "cached"
+    payload = response.json()
+    assert payload["mode"] == "live"
+    assert payload["witness"] == {
+        "id": "W01",
+        "text": witness_text,
+        "marking": "stripes",
+        "destination": "north",
+    }
+
+    app.dependency_overrides[get_vision_adapter] = lambda: None
+    files, data = _multipart(_manifest(), witness=witness_text)
+    cached_response = client.post("/api/extract", files=files, data=data)
+    assert cached_response.status_code == 200
+    cached_payload = cached_response.json()
+    assert cached_payload["mode"] == "cached"
+    assert cached_payload["witness"] == payload["witness"]
+
+
+def test_extract_preserves_unresolved_witness_without_model(
+    app: FastAPI,
+    client: TestClient,
+) -> None:
+    app.dependency_overrides[get_vision_adapter] = lambda: FakeVisionAdapter(
+        _standard_observations()
+    )
+    app.dependency_overrides[get_witness_adapter] = lambda: None
+    witness_text = "Someone carried a case out, I did not see which."
+    files, data = _multipart(_manifest(), witness=witness_text)
+    response = client.post("/api/extract", files=files, data=data)
+    assert response.status_code == 200
+    assert response.json()["witness"] == {
+        "id": "W01",
+        "text": witness_text,
+        "marking": None,
+        "destination": None,
+    }
+
+
+def test_extract_accepts_witness_text_alias_and_witness_id(
+    app: FastAPI,
+    client: TestClient,
+) -> None:
+    app.dependency_overrides[get_vision_adapter] = lambda: FakeVisionAdapter(
+        _standard_observations()
+    )
+    app.dependency_overrides[get_witness_adapter] = lambda: None
+    files, data = _multipart(
+        _manifest(),
+        extra_data={"witness_text": "Stripes went north.", "witness_id": "E07"},
+    )
+    response = client.post("/api/extract", files=files, data=data)
+    assert response.status_code == 200
+    assert response.json()["witness"] == {
+        "id": "E07",
+        "text": "Stripes went north.",
+        "marking": "stripes",
+        "destination": "north",
+    }
+
+
+def test_extract_llm_witness_refines_unresolved_phrase_and_caches(
+    app: FastAPI,
+    client: TestClient,
+) -> None:
+    vision = FakeVisionAdapter(_standard_observations())
+    witness_adapter = FakeWitnessAdapter(marking="stripes", destination="north")
+    app.dependency_overrides[get_vision_adapter] = lambda: vision
+    app.dependency_overrides[get_witness_adapter] = lambda: witness_adapter
+    witness_text = "The striped one went north."
+    files, data = _multipart(_manifest(), witness=witness_text)
+    response = client.post("/api/extract", files=files, data=data)
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["mode"] == "live"
+    assert payload["witness"]["marking"] == "stripes"
+    assert payload["witness"]["destination"] == "north"
+    assert witness_adapter.calls == [witness_text]
+
+    app.dependency_overrides[get_vision_adapter] = lambda: None
+    app.dependency_overrides[get_witness_adapter] = lambda: None
+    files, data = _multipart(_manifest(), witness=witness_text)
+    cached_response = client.post("/api/extract", files=files, data=data)
+    assert cached_response.status_code == 200
+    cached_payload = cached_response.json()
+    assert cached_payload["mode"] == "cached"
+    assert cached_payload["witness"] == payload["witness"]
 
 
 def test_extract_filters_unrecognized_witness_references(

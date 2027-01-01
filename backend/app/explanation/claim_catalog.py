@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from typing import Any, Sequence
 
 from app.models import Arrival, Departure, Scenario, SolveRequest
-from app.solver import target_item_for_scenario
+from app.decision import target_item_for_scenario
 from app.time_utils import format_time, parse_time
 
 
@@ -512,6 +512,13 @@ def _witness_claim(snapshot: Any, result: Any) -> AllowedClaim | None:
 
 
 def _next_observation_claim(snapshot: SolveRequest, result: Any) -> AllowedClaim | None:
+    if result.status == "VERIFIED":
+        return AllowedClaim(
+            id="next-observation",
+            text="No further evidence is needed for identity.",
+            evidence_ids=_core_evidence_ids(snapshot),
+            kind="next",
+        )
     if result.status != "INCONCLUSIVE":
         return None
     feasible_offsets = _feasible_offsets(result)

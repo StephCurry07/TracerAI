@@ -6,7 +6,7 @@ import httpx
 from app.adapters.llm_client import request_json
 from app.config import LLMSettings
 from app.explanation.claim_catalog import AllowedClaim
-from app.models import SolveRequest, SolveResponse
+from app.models import SolveRequest, SolveResult
 from app.schemas.explanation import Claim
 
 
@@ -14,7 +14,7 @@ class ExplanationAdapter(Protocol):
     async def propose(
         self,
         snapshot: SolveRequest,
-        result: SolveResponse,
+        result: SolveResult,
         catalog: Sequence[AllowedClaim],
     ) -> list[Claim]:
         ...
@@ -28,7 +28,7 @@ class OpenAICompatibleExplanationAdapter:
     async def propose(
         self,
         snapshot: SolveRequest,
-        result: SolveResponse,
+        result: SolveResult,
         catalog: Sequence[AllowedClaim],
     ) -> list[Claim]:
         catalog_payload = [

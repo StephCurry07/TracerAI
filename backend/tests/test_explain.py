@@ -81,12 +81,14 @@ def test_template_explanations_cover_decision_reasoning_and_citations() -> None:
     assert any("Projector confirmed in the north van. Do not recall." == text for text in blurred)
     assert any("Calibration narrows the allowed clock offsets to +6 s and +7 s" in text for text in blurred)
     assert any("6–7 s" in text and "5–6 s" in text for text in blurred)
+    assert "No further evidence is needed for identity." in blurred
 
     exact = _template_texts("exact")
     assert any("The flash calibration on A at 16:03:00 and B at 16:03:07 fixes the offset at +7 s" in text for text in exact)
     assert any("At +7 s, north's recorded 16:02:23 becomes 16:02:16" in text for text in exact)
     assert any("2 s trip is below the 4 s minimum" in text for text in exact)
     assert any("E01 (circle, projector) to north (E03) in 6 s" in text for text in exact)
+    assert "No further evidence is needed for identity." in exact
 
     five = _template_texts("five")
     assert any("No surviving offset settles the target: +5 s allows mixer or projector" in text for text in five)
@@ -102,6 +104,13 @@ def test_template_explanations_cover_decision_reasoning_and_citations() -> None:
     assert any("The east van has the mixer, not the required projector. Recall the east van." == text for text in venue2)
     assert any("star (E01) to the mixer case and triangle (E02) to the projector case" in text for text in venue2)
     assert any("triangle (E02) left at 12:10:54" in text and "2 s trip is below the 4 s minimum" in text for text in venue2)
+
+
+@pytest.mark.parametrize("name", FIXTURE_STEMS)
+def test_templates_never_use_probability_or_cost_language(name: str) -> None:
+    joined = " ".join(_template_texts(name)).lower()
+    for word in ("probability", "probable", "likely", "likelihood", "chance", "odds", "expected cost", "%"):
+        assert word not in joined
 
 
 def test_template_explanation_supports_incomplete_status() -> None:

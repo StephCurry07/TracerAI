@@ -1,90 +1,147 @@
+/**
+ * Transport for the three FastAPI routes, with normalized errors.
+ *
+ * The functions here are deliberately stateless: the store owns revisions and
+ * decides whether a response is still relevant (FRONTEND.md §6 "Requests and
+ * race conditions"). Cancellation is passed in by the caller.
+ */
 import type {
-  Claim,
-  ExplanationResponse,
-  ExtractionResponse,
+  ApiErrorShape,
+  ExplainResponse,
+  ExtractResponse,
   ManifestEntry,
   SolveRequest,
   SolveResult,
-} from "./contracts"
+} from './contracts'
+
+const JSON_HEADERS = { 'Content-Type': 'application/json' }
 
 export class ApiError extends Error {
-  readonly status: number
-  readonly detail: unknown
+  status: number
+  fieldErrors: Record<string, string>
 
-  constructor(status: number, detail: unknown, message?: string) {
-    super(message ?? `Request failed with status ${status}`)
-    this.name = "ApiError"
-    this.status = status
-    this.detail = detail
+  constructor(shape: ApiErrorShape) {
+    super(shape.message)
+    this.name = 'ApiError'
+    this.status = shape.status
+    this.fieldErrors = shape.fieldErrors
   }
 }
 
-async function requestJson<T>(path: string, init: RequestInit): Promise<T> {
+/** Collapse a 422 detail array into `path -> message`. */
+function readFieldErrors(body: unknown): Record<string, string> {
+  const detail = (body as { detail?: unknown } | null)?.detail
+  if (!Array.isArray(detail)) return {}
+  const errors: Record<string, string> = {}
+  for (const item of detail) {
+    if (typeof item !== 'object' || item === null) continue
+    const loc = (item as { loc?: unknown }).loc
+    const msg = (item as { msg?: unknown }).msg
+    if (!Array.isArray(loc) || typeof msg !== 'string') continue
+    const field = loc.filter((part) => part !== 'body').join('.')
+    errors[field || 'request'] = msg
+  }
+  return errors
+}
+
+async function toApiError(response: Response): Promise<ApiError> {
+  let body: unknown = null
+  try {
+    body = await response.json()
+  } catch {
+    body = null
+  }
+  const detailMessage =
+    typeof (body as { detail?: unknown } | null)?.detail === 'string'
+      ? ((body as { detail: string }).detail as string)
+      : null
+  return new ApiError({
+    status: response.status,
+    message:
+      detailMessage ??
+      `Request failed with status ${response.status} ${response.statusText}`.trim(),
+    fieldErrors: readFieldErrors(body),
+  })
+}
+
+async function postJson<T>(
+  path: string,
+  payload: unknown,
+  signal?: AbortSignal,
+): Promise<T> {
   let response: Response
   try {
-    response = await fetch(path, init)
+    response = await fetch(path, {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify(payload),
+      signal,
+    })
   } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError") {
-      throw error
-    }
-    throw new ApiError(0, null, "Backend unreachable")
+    if (error instanceof DOMException && error.name === 'AbortError') throw error
+    throw new ApiError({
+      status: 0,
+      message: 'The backend is unreachable on localhost:8000.',
+      fieldErrors: {},
+    })
   }
-
-  const payload = await response.json().catch(() => null)
-  if (!response.ok) {
-    const detail =
-      payload && typeof payload === "object" && "detail" in payload
-        ? (payload as { detail: unknown }).detail
-        : payload
-    throw new ApiError(response.status, detail)
-  }
-  return payload as T
+  if (!response.ok) throw await toApiError(response)
+  return (await response.json()) as T
 }
 
-export function solveSnapshot(snapshot: SolveRequest, signal?: AbortSignal): Promise<SolveResult> {
-  return requestJson<SolveResult>("/api/solve", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(snapshot),
-    signal,
-  })
-}
-
-export function explainSnapshot(
-  snapshot: SolveRequest,
+/** Deterministic verdict. Safe to run with the model API offline. */
+export function solve(
+  request: SolveRequest,
   signal?: AbortSignal,
-): Promise<ExplanationResponse> {
-  return requestJson<ExplanationResponse>("/api/explain", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(snapshot),
-    signal,
-  })
+): Promise<SolveResult> {
+  return postJson<SolveResult>('/api/solve', request, signal)
 }
 
-export interface ExtractionInput {
-  files: File[]
-  manifest: ManifestEntry[]
-  witnessText?: string
-}
-
-export async function extractObservations(
-  input: ExtractionInput,
+/** Same snapshot in, grounded claims out. Never trusted before validation. */
+export function explain(
+  request: SolveRequest,
   signal?: AbortSignal,
-): Promise<ExtractionResponse> {
+): Promise<ExplainResponse> {
+  return postJson<ExplainResponse>('/api/explain', request, signal)
+}
+
+/**
+ * Multipart upload: the files in manifest order, one JSON manifest array, and
+ * the optional witness sentence as operator text.
+ */
+export async function extract(
+  uploads: { file: File; entry: ManifestEntry }[],
+  witness: { text: string; id: string } | null,
+  signal?: AbortSignal,
+): Promise<ExtractResponse> {
   const form = new FormData()
-  input.files.forEach((file) => form.append("files", file))
-  form.append("manifest", JSON.stringify(input.manifest))
-  if (input.witnessText) {
-    form.append("witness", input.witnessText)
-  }
-  return requestJson<ExtractionResponse>("/api/extract", {
-    method: "POST",
-    body: form,
-    signal,
+  uploads.forEach(({ file }) => {
+    form.append('files', file, file.name)
   })
-}
+  form.append(
+    'manifest',
+    JSON.stringify(uploads.map((upload) => upload.entry)),
+  )
+  if (witness && witness.text.trim().length > 0) {
+    form.append('witness_text', witness.text)
+    form.append('witness_id', witness.id)
+  }
 
-export function claimsToPlainText(claims: Claim[]): string {
-  return claims.map((claim) => claim.text).join("\n")
+  let response: Response
+  try {
+    response = await fetch('/api/extract', {
+      method: 'POST',
+      body: form,
+      signal,
+    })
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error
+    throw new ApiError({
+      status: 0,
+      message: 'The backend is unreachable on localhost:8000.',
+      fieldErrors: {},
+    })
+  }
+  if (!response.ok) throw await toApiError(response)
+  return (await response.json()) as ExtractResponse
 }

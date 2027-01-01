@@ -1,153 +1,172 @@
-import { AnimatePresence, motion, useReducedMotion } from "motion/react"
-import { ArrowRight, CircleCheck, CircleHelp, CircleX, FileQuestion, TriangleAlert } from "lucide-react"
+import { useMemo } from 'react'
+import { Loader2 } from 'lucide-react'
+import type { DisplayStatus } from '@/api/contracts'
+import { fixtureById } from '@/api/fixtures'
+import { STATUS_LABEL, decisionCopy } from '@/lib/decision'
+import { feasibleOffsets } from '@/lib/scenarios'
+import { formatOffsetRange } from '@/lib/time'
+import { missingRequired } from '@/lib/validate'
+import { useInvestigation } from '@/state/investigation'
+import { Badge } from './ui/Badge'
+import { Button } from './ui/Button'
+import { StatusPill } from './StatusPill'
 
-import type { SolveRequest, SolveResult } from "@/api/contracts"
-import { Badge } from "@/components/ui/badge"
-import { STATUS_META, TONE_ACCENT, decisionCopy, formatOffsets } from "@/lib/decision"
-import { EASE_OUT } from "@/lib/motion"
-import { cn } from "@/lib/utils"
+export function DecisionStrip() {
+  const reviewed = useInvestigation((state) => state.reviewed)
+  const result = useInvestigation((state) => state.result)
+  const mode = useInvestigation((state) => state.mode)
+  const sampleId = useInvestigation((state) => state.sampleId)
+  const solveState = useInvestigation((state) => state.solveState)
+  const error = useInvestigation((state) => state.error)
+  const inspectOffset = useInvestigation((state) => state.inspectOffset)
 
-const ICONS = {
-  INCOMPLETE: FileQuestion,
-  INCONCLUSIVE: CircleHelp,
-  VERIFIED: CircleCheck,
-  MISROUTED: CircleX,
-  INCONSISTENT: TriangleAlert,
-} as const
+  const missing = useMemo(() => missingRequired(reviewed), [reviewed])
+  const status: DisplayStatus =
+    missing.length > 0 ? 'INCOMPLETE' : (result?.status ?? 'INCOMPLETE')
+  const copy = decisionCopy(status, reviewed, result)
+  const offsets = result ? feasibleOffsets(result) : []
+  const sample = mode === 'sample' ? fixtureById(sampleId) : null
 
-interface DecisionStripProps {
-  snapshot: SolveRequest
-  result: SolveResult
-  sourceMode: "sample" | "live"
-}
-
-export function DecisionStrip({ snapshot, result, sourceMode }: DecisionStripProps) {
-  const meta = STATUS_META[result.status]
-  const tone = TONE_ACCENT[meta.tone]
-  const Icon = ICONS[result.status]
-  const copy = decisionCopy(snapshot, result)
-  const reduceMotion = useReducedMotion()
+  const announcement = `${STATUS_LABEL[status]}. ${copy.title} ${
+    result
+      ? `${result.feasibleCount} feasible scenarios, ${result.assignmentCount} assignments.`
+      : ''
+  }`.trim()
 
   return (
-    <motion.section
-      layout
-      initial={reduceMotion ? false : { opacity: 0, y: 16 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: reduceMotion ? 0 : 0.45, ease: EASE_OUT }}
+    <section
       aria-label="Decision"
-      className="relative overflow-hidden rounded-[24px] border border-white/70 bg-white/75 shadow-[0_32px_90px_-46px_rgba(30,41,59,0.45)] backdrop-blur-2xl"
+      className="rounded-xl border border-line/60 bg-panel px-5 py-4"
     >
-      <div className="animate-gradient-pan absolute inset-x-0 top-0 h-[2px] bg-[linear-gradient(90deg,#6366f1,#8b5cf6,#0ea5e9,#6366f1)] bg-[length:200%_100%]" />
-      <motion.div
-        aria-hidden="true"
-        className="pointer-events-none absolute -top-32 -right-20 size-96 rounded-full blur-3xl"
-        animate={{ backgroundColor: tone.glow }}
-        transition={reduceMotion ? { duration: 0 } : { duration: 0.5 }}
-      />
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/50 via-transparent to-indigo-50/40" />
-
-      <div className="relative flex flex-col gap-6 p-6 lg:flex-row lg:items-center lg:justify-between lg:p-7">
-        <div className="min-w-0 max-w-2xl space-y-3.5">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <Badge
-              className={cn(
-                "h-7 gap-1.5 border px-3 text-[10px] font-bold uppercase tracking-[0.14em] shadow-sm",
-                tone.badge,
-              )}
-            >
-              <AnimatePresence mode="wait" initial={false}>
-                <motion.span
-                  key={result.status}
-                  initial={reduceMotion ? false : { scale: 0.4, opacity: 0, rotate: -25 }}
-                  animate={{ scale: 1, opacity: 1, rotate: 0 }}
-                  exit={reduceMotion ? undefined : { scale: 0.4, opacity: 0, rotate: 25 }}
-                  transition={{ type: "spring", stiffness: 520, damping: 28 }}
-                  className="inline-flex"
-                >
-                  <Icon aria-hidden="true" className="size-3.5" />
-                </motion.span>
-              </AnimatePresence>
-              {meta.label}
-            </Badge>
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500">
-              <span className="relative flex size-1.5">
-                <span className="absolute inline-flex size-full animate-ping rounded-full bg-indigo-500 opacity-50 motion-reduce:hidden" />
-                <span className="relative inline-flex size-1.5 rounded-full bg-indigo-500" />
-              </span>
-              {sourceMode === "sample" ? "Sample replay · fixture pair" : "Live solve"}
+      <div className="flex flex-wrap items-start gap-x-8 gap-y-4">
+        <div className="min-w-[19rem] flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusPill status={status} />
+            <span className="text-[11px] uppercase tracking-[0.1em] text-muted">
+              Destination {reviewed.target.destination} · required{' '}
+              {reviewed.target.requiredItem}
             </span>
+            {solveState === 'pending' ? (
+              <Badge tone="accent" icon={<Loader2 aria-hidden className="size-3 animate-spin" />}>
+                Updating
+              </Badge>
+            ) : null}
+            {solveState === 'error' ? (
+              <Badge tone="rejected">Solve failed</Badge>
+            ) : null}
           </div>
 
-          <div className="min-h-[2.75rem]">
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.h1
-                key={`${snapshot.target.destination}-${result.status}-${copy.headline}`}
-                initial={reduceMotion ? false : { opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={reduceMotion ? undefined : { opacity: 0, y: -10 }}
-                transition={{ duration: reduceMotion ? 0 : 0.24, ease: EASE_OUT }}
-                className="text-balance font-display text-[1.75rem] font-semibold leading-[1.12] tracking-[-0.03em] text-slate-900 sm:text-[2.1rem]"
-              >
-                {copy.headline}
-              </motion.h1>
-            </AnimatePresence>
+          <h1 className="mt-2 text-[26px] font-semibold leading-tight tracking-tight text-ink">
+            {copy.title}
+          </h1>
+          <p className="mt-1 max-w-2xl text-sm text-muted">{copy.action}</p>
+
+          <div className="mt-3 flex flex-wrap items-center gap-1.5">
+            <Badge tone="neutral">Inventory: one-to-one assignment</Badge>
+            {reviewed.calibration ? (
+              <Badge tone="accent">
+                Calibration {formatOffsetRange(reviewed.calibration.offsets)}
+              </Badge>
+            ) : (
+              <Badge tone="muted">No calibration applied</Badge>
+            )}
+            {reviewed.witness ? (
+              <Badge tone="uncertain">Testimony · annotation only</Badge>
+            ) : null}
+            {reviewed.travel.min !== 4 || reviewed.travel.max !== 11 ? (
+              <Badge tone="uncertain">
+                Simulated bound {reviewed.travel.min}–{reviewed.travel.max} s
+              </Badge>
+            ) : null}
           </div>
-
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.p
-              key={copy.action}
-              initial={reduceMotion ? false : { opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={reduceMotion ? undefined : { opacity: 0 }}
-              transition={{ duration: reduceMotion ? 0 : 0.2 }}
-              className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[15px]"
-            >
-              <span className="font-semibold text-slate-800">{copy.action}</span>
-              <span className="inline-flex items-center gap-1 font-medium text-slate-500">
-                <ArrowRight aria-hidden="true" className="size-4" />
-                Next: {meta.secondaryAction}
-              </span>
-            </motion.p>
-          </AnimatePresence>
         </div>
 
-        <div className="flex shrink-0 items-center gap-6 self-start lg:self-center">
-          <StatBlock value={result.feasibleCount} label="Feasible scenarios" />
-          <div className="h-12 w-px bg-gradient-to-b from-transparent via-slate-200 to-transparent" />
-          <StatBlock value={result.assignmentCount} label="Assignments" />
-        </div>
+        <dl className="grid grid-cols-2 gap-x-7 gap-y-2.5 sm:grid-cols-4">
+          <Metric
+            label="Feasible scenarios"
+            value={result ? String(result.feasibleCount) : '—'}
+            hint={result ? `${result.scenarios.length} enumerated` : 'not solved'}
+          />
+          <Metric
+            label="Assignments"
+            value={result ? String(result.assignmentCount) : '—'}
+            hint="distinct deliveries"
+          />
+          <Metric
+            label="Feasible offsets"
+            value={offsets.length > 0 ? formatOffsetRange(offsets) : 'none'}
+            hint={`clock ${formatOffsetRange(reviewed.clock.offsets)}`}
+          />
+          <Metric
+            label="Settles identity"
+            value={
+              result && result.resolvingOffsets.length > 0
+                ? formatOffsetRange(result.resolvingOffsets)
+                : 'no single offset'
+            }
+            hint="agreement across survivors"
+          />
+        </dl>
       </div>
 
-      <div className="relative flex flex-wrap items-center gap-x-7 gap-y-2 border-t border-slate-900/[0.06] bg-slate-900/[0.02] px-6 py-3.5 text-xs lg:px-7">
-        <MetaItem label="Target" value={`${snapshot.target.destination} van → ${snapshot.target.requiredItem}`} />
-        <MetaItem
-          label="Possible items"
-          value={result.possibleItems.length ? result.possibleItems.join(" · ") : "None"}
-        />
-        <MetaItem label="Resolving offsets" value={formatOffsets(result.resolvingOffsets)} mono />
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-line/50 pt-3">
+        <p className="text-xs text-muted">
+          {sample ? (
+            <>
+              Sample: <span className="text-ink">{sample.label}</span> · expected{' '}
+              {sample.expectation}
+            </>
+          ) : error ? (
+            <span className="text-rejected">{error}</span>
+          ) : (
+            'Live snapshot from the reviewed evidence ledger.'
+          )}
+        </p>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => {
+            if (copy.secondary.startsWith('Inspect') && offsets.length > 0) {
+              inspectOffset(offsets[0])
+              return
+            }
+            const target =
+              document.getElementById(
+                status === 'INCOMPLETE' ? 'evidence-rail' : 'reason-panel',
+              ) ?? document.getElementById('scenario-table')
+            if (target instanceof HTMLElement) {
+              target.scrollIntoView({ block: 'start', behavior: 'smooth' })
+              target.focus({ preventScroll: true })
+            }
+          }}
+        >
+          {copy.secondary}
+        </Button>
       </div>
-    </motion.section>
+
+      <p aria-live="polite" className="sr-only">
+        {announcement}
+      </p>
+    </section>
   )
 }
 
-function StatBlock({ value, label }: { value: number; label: string }) {
+function Metric({
+  label,
+  value,
+  hint,
+}: {
+  label: string
+  value: string
+  hint: string
+}) {
   return (
-    <div className="text-right">
-      <div className="text-gradient font-display text-[2.5rem] font-semibold leading-none tracking-[-0.04em] tabular-nums">
-        {value}
-      </div>
-      <div className="mt-2.5 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">{label}</div>
+    <div>
+      <dt className="text-[10px] uppercase tracking-[0.12em] text-muted">
+        {label}
+      </dt>
+      <dd className="tnum font-mono text-sm leading-tight text-ink">{value}</dd>
+      <dd className="text-[10px] text-muted">{hint}</dd>
     </div>
-  )
-}
-
-function MetaItem({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) {
-  return (
-    <span className="inline-flex items-center gap-2">
-      <span className="text-[10px] font-bold uppercase tracking-[0.15em] text-slate-400">{label}</span>
-      <span className={cn("font-medium text-slate-700", mono && "font-mono text-slate-900 tabular-nums")}>
-        {value}
-      </span>
-    </span>
   )
 }
