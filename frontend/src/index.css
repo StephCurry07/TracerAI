@@ -1,0 +1,98 @@
+@import 'tailwindcss';
+
+/*
+ * Visual system · FRONTEND.md §4.
+ * Tokens live in Tailwind's `--color-*` namespace so utilities (bg-panel,
+ * text-muted, border-line) and SVG attributes (var(--color-accent)) agree.
+ */
+@theme {
+  --color-canvas: #080c14;
+  --color-panel: #111827;
+  --color-line: #334155;
+  --color-ink: #f8fafc;
+  --color-muted: #cbd5e1;
+  --color-accent: #3b82f6;
+  --color-focus: #93c5fd;
+  --color-verified: #10b981;
+  --color-uncertain: #f59e0b;
+  --color-rejected: #ef4444;
+  --color-conflict: #c4b5fd;
+
+  --font-sans:
+    'Geist', ui-sans-serif, system-ui, 'Segoe UI', Roboto, Helvetica, Arial,
+    sans-serif;
+  --font-mono:
+    'Geist Mono', ui-monospace, 'SFMono-Regular', 'Cascadia Mono', Consolas,
+    monospace;
+
+  --radius-panel: 12px;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  background-color: var(--color-canvas);
+}
+
+body {
+  margin: 0;
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Clocks and durations always use tabular figures so digits do not jitter. */
+.tnum {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+/* One visible focus treatment, used by every interactive element. */
+:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+::selection {
+  background-color: color-mix(in oklab, var(--color-accent) 45%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Offset scrubber: one accent colour, no custom thumb artwork. */
+.offset-range {
+  accent-color: var(--color-accent);
+}
+
+/* Evidence drawer, 160 ms fade plus 8 px translate (FRONTEND.md §8). */
+.sheet-overlay {
+  animation: sheet-fade 160ms ease-out;
+}
+.sheet-content {
+  animation: sheet-slide 160ms ease-out;
+}
+@keyframes sheet-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes sheet-slide {
+  from {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+}

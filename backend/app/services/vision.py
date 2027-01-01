@@ -1,0 +1,149 @@
+"""Vision extraction adapter (Dev B).
+
+Every model call in the product lives behind this interface, so the solver can
+never depend on a provider and the demo can run with no model at all.
+
+Environment (backend only, never in the browser):
+
+    TRACER_VISION_PROVIDER   "null" (default) | adapter name
+    TRACER_VISION_MODEL      provider model identifier
+    TRACER_VISION_API_KEY    provider credential
+    TRACER_VISION_BASE_URL   optional self-hosted or gateway endpoint
+
+With no provider configured the route answers 503 and the operator is offered
+manual entry — the honest behaviour, and the one that keeps the demo alive.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+import os
+import re
+from typing import Protocol
+
+from app.schemas.extraction import ManifestEntry, Observation
+
+
+class ExtractionUnavailable(RuntimeError):
+    """No provider configured, or the provider failed. The route answers 503."""
+
+
+@dataclass(frozen=True, slots=True)
+class UploadedFrame:
+    """One uploaded still, already matched to its manifest entry."""
+
+    entry: ManifestEntry
+    filename: str
+    content: bytes
+
+    @property
+    def id(self) -> str:
+        return self.entry.id
+
+    @property
+    def role(self) -> str:
+        return self.entry.role
+
+
+class VisionAdapter(Protocol):
+    name: str
+
+    def extract(
+        self, frames: Sequence[UploadedFrame]
+    ) -> Mapping[str, Mapping[str, object]]:
+        """Return *raw* readings keyed by evidence id. Output is untrusted."""
+
+
+class NullVisionAdapter:
+    """Default adapter: refuses instead of guessing."""
+
+    name = "null"
+
+    def extract(
+        self, frames: Sequence[UploadedFrame]
+    ) -> Mapping[str, Mapping[str, object]]:
+        raise ExtractionUnavailable(
+            "No vision provider is configured, so nothing was extracted. "
+            "Enter the observations manually, or set TRACER_VISION_PROVIDER "
+            "and TRACER_VISION_API_KEY on the backend."
+        )
+
+
+_CLOCK = re.compile(r"^(\d{1,2}):(\d{2}):(\d{2})$")
+
+
+def _clean(value: object) -> str | None:
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    return text or None
+
+
+def _normalize_clock(value: object) -> str | None:
+    """Accept only HH:MM:SS. Anything else becomes None and needs review."""
+    text = _clean(value)
+    if text is None:
+        return None
+    match = _CLOCK.match(text)
+    if match is None:
+        return None
+    hours, minutes, seconds = (int(part) for part in match.groups())
+    if hours > 23 or minutes > 59 or seconds > 59:
+        return None
+    return f"{hours:02d}:{minutes:02d}:{seconds:02d}"
+
+
+def normalize_record(
+    entry: ManifestEntry,
+    record: Mapping[str, object] | None,
+) -> Observation:
+    """Enforce the contract on untrusted model output.
+
+    The anti-hallucination rules, in code:
+
+    * a dock record never carries a marking — a plain back is unreadable and
+      the value stays null instead of being inferred;
+    * a flash record carries a timestamp and nothing else;
+    * a desk record with no readable marking is flagged for review, because the
+      sticker is what maps a case to an inventory item.
+    """
+    payload: Mapping[str, object] = record or {}
+    time = _normalize_clock(payload.get("time"))
+
+    if entry.role == "dock":
+        marking = None
+        destination = _clean(payload.get("destination"))
+    elif entry.role == "desk":
+        marking = _clean(payload.get("marking"))
+        destination = None
+    else:  # flashA / flashB: the clock pair, nothing else
+        marking = None
+        destination = None
+
+    needs_review = time is None
+    if entry.role == "desk" and marking is None:
+        needs_review = True
+    if entry.role == "dock" and destination is None:
+        needs_review = True
+
+    return Observation(
+        id=entry.id,
+        role=entry.role,
+        time=time,
+        marking=marking,
+        destination=destination,
+        needsReview=needs_review,
+    )
+
+
+def build_vision_adapter(env: Mapping[str, str] | None = None) -> VisionAdapter:
+    """Select an adapter from the environment. Unwired providers fail closed."""
+    values = os.environ if env is None else env
+    provider = (values.get("TRACER_VISION_PROVIDER") or "null").strip().lower()
+    if provider in {"", "null", "none", "off"}:
+        return NullVisionAdapter()
+    raise ExtractionUnavailable(
+        f"Vision provider {provider!r} is configured but not wired yet (CP3). "
+        "The route refuses to guess until the adapter lands."
+    )
