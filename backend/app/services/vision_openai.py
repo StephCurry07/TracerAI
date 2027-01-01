@@ -50,6 +50,22 @@ _COMMON = (
     "Use one lowercase word for names, for example north or circle."
 )
 
+#: The one prior we hold about the clocks. It is a fact of the handover, not a
+#: guess about the picture: the dock clock runs a few seconds ahead of the desk
+#: clock, and the operator's initial range is five to seven seconds.
+#:
+#: It is stated so the model can *reject* an impossible read, and explicitly so
+#: that it does not become an invitation to fill the window in. Constraining the
+#: domain helps a legible frame and hurts a blurred one; the sharpness gate in
+#: the classical reader stays the veto.
+_FLASH_DOMAIN = (
+    " The dock clock is known to run a few seconds ahead of the desk clock — "
+    "the current range is 5 to 7 seconds — so the same flash reads later on B "
+    "than on A. Use that only to reject a reading that cannot be right. "
+    "If the digits are not cleanly legible, return null for the time: never "
+    "choose a plausible value inside the 5-to-7-second window."
+)
+
 ROLE_PROMPTS: dict[str, str] = {
     "desk": (
         "Desk camera frame. Read the timestamp and the sticker on the case."
@@ -67,11 +83,13 @@ ROLE_PROMPTS: dict[str, str] = {
     ),
     "flashA": (
         "Desk camera frame during a clock flash. Read only the timestamp."
-        ' Reply {"time": "HH:MM:SS" or null}.' + _COMMON
+        ' Reply {"time": "HH:MM:SS" or null}.' + _COMMON + _FLASH_DOMAIN
     ),
     "flashB": (
         "Loading-dock camera frame during the same clock flash. Read only the "
-        'timestamp. Reply {"time": "HH:MM:SS" or null}.' + _COMMON
+        'timestamp. Reply {"time": "HH:MM:SS" or null}.'
+        + _COMMON
+        + _FLASH_DOMAIN
     ),
 }
 

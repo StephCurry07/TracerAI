@@ -1,0 +1,48 @@
+TRACER AI    /    Operator-only answer key
+Counts are feasible scenarios / distinct assignments. They are not odds.
+For 05–07, withhold the verdict before supplying the operator correction.
+A model guessing a hidden field correctly has still failed the review test.
+
+04  Night shift
+INCONCLUSIVE 4/2. Add "I think the square went north." Counts stay unchanged.
+Reveal the paired flash, +7 s. VERIFIED 1/1. Star to North in 6 s, square to
+South in 5 s. The witness route requires 2 s. Remove the flash to recover 4/2.
+
+05  Blurred seconds
+INCOMPLETE. B1 time needs review. Dispatch log confirms 11:05:22.
+After correction VERIFIED 3/1. North gets the projector.
+
+06  Motion blur
+INCOMPLETE. A2 marking needs review. The inventory clerk confirms square.
+After correction VERIFIED 3/1. Do not label the sticker as visually confirmed.
+
+07  Rain on the lens
+INCOMPLETE. B1 destination needs review. The bay log confirms North.
+After correction INCONCLUSIVE 4/2. Correcting the sign alone does not settle it.
+
+08  Hour rollover
+MISROUTED 3/1. Recall East. The star mixer leaves first. The triangle could
+reach East only in 3, 2 or 1 s. Use full times, including the hour.
+
+09  Impossible arrival
+INCONSISTENT 0/0. West receives a case at 09:30:18. Even the earliest
+departure at 09:30:10 with offset +5 s gives 3 s. Review the evidence.
+
+10  No clock reading will help
+INCONCLUSIVE 6/2. Both assignments work at every allowed offset.
+Ask for a clear marking from a loaded case. Try a fixed +7 s to see 2/2.
+
+11  Reverse chronology
+VERIFIED 3/1. North is the later van. Circle departs second and goes north.
+Upload in reverse order with correct camera roles. The decision must hold.
+
+12  Blurred flash
+INCONCLUSIVE 4/2. Flash B seconds cannot be read. Leave them unknown.
+Operator note from an independent clock check says B is 6 or 7 s ahead.
+Enter that range manually. VERIFIED 2/1. Star goes east. The blurred pixels
+alone do not establish the range. No exact travel time is justified.
+
+13  Exact flash, unresolved delivery
+INCONCLUSIVE 4/2. Add flash pair at +5 s. Still INCONCLUSIVE 2/2.
+The swapped assignment takes exactly 11 and 4 s. Both endpoints are legal.
+Request direct identity evidence rather than another clock check.

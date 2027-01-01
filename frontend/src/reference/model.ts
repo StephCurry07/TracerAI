@@ -16,6 +16,14 @@ import type {
 export type CalMode = 'none' | 'blur' | 'exact'
 export type ExtractionMode = 'live' | 'cached' | 'manual'
 
+/**
+ * The one fact we hold about the clocks before any calibration: the dock clock
+ * runs five to seven seconds ahead of the desk clock. Every offset outside this
+ * window is arithmetically possible and operatively ruled out, so a flash pair
+ * whose difference lands outside it is a misread, not a new offset.
+ */
+export const BASE_CLOCK_OFFSETS = [5, 6, 7] as const
+
 export interface CaseData {
   departures: Departure[]
   arrivals: Arrival[]
@@ -74,7 +82,7 @@ export function emptyCase(): CaseData {
     arrivals: [],
     target: { destination: '', requiredItem: '' },
     travel: { id: 'E05', min: 4, max: 11 },
-    clock: { id: 'E06', offsets: [5, 6, 7] },
+    clock: { id: 'E06', offsets: [...BASE_CLOCK_OFFSETS] },
     witness: null,
     blur: { id: 'E08', offsets: [] },
     exact: { id: 'E08', offsets: [] },
@@ -612,24 +620,34 @@ export function caseFromExtraction(
 
   const flashA = response.observations.find((obs) => obs.role === 'flashA')
   const flashB = response.observations.find((obs) => obs.role === 'flashB')
+  const readA = flashA?.time && goodTime(flashA.time) ? flashA.time : null
+  const readB = flashB?.time && goodTime(flashB.time) ? flashB.time : null
   let exact: Calibration = { id: 'E08', offsets: [] }
-  if (
-    flashA?.time &&
-    flashB?.time &&
-    goodTime(flashA.time) &&
-    goodTime(flashB.time)
-  ) {
-    const diff = sec(flashB.time) - sec(flashA.time)
-    // A zero or absurd difference means a frame was misread, not that the clocks
-    // are aligned; leave the fields empty for the operator instead.
-    if (diff > 0 && diff <= 3600) {
-      exact = {
-        id: 'E08',
-        offsets: [diff],
-        timeA: flashA.time,
-        timeB: flashB.time,
-      }
+  let flashNote: string | null = null
+  if (readA && readB) {
+    const diff = sec(readB) - sec(readA)
+    if ((BASE_CLOCK_OFFSETS as readonly number[]).includes(diff)) {
+      exact = { id: 'E08', offsets: [diff], timeA: readA, timeB: readB }
+    } else {
+      // Both frames were read, but they contradict the known clock window: one
+      // of the two digits was misread. Say so; do not adopt the number, and do
+      // not silently keep the old range either.
+      flashNote = `flash pair reads ${readA} / ${readB} — a ${diff}s difference, outside the 5–7s window. One time is a misread: correct it or enter the range by hand`
     }
+  } else if (readA || readB) {
+    // One frame readable: that is not a calibration, but it narrows the answer
+    // to a short list. Show the operator the list instead of an empty box.
+    const base = (readA ?? readB) as string
+    const sign = readA ? 1 : -1
+    const candidates = BASE_CLOCK_OFFSETS.map((offset) =>
+      hms(sec(base) + sign * offset),
+    )
+    const missing = readA ? 'dock' : 'desk'
+    const known = readA ? 'desk' : 'dock'
+    flashNote = `${known} flash reads ${base} and the ${missing} flash is unreadable. The dock clock runs 5–7s ahead, so the ${missing} frame is one of ${candidates.join(', ')} — read it from the frame, or narrow the range by hand`
+  } else if (flashA || flashB) {
+    flashNote =
+      'flash offset not derived — neither flash time is readable; enter the narrowed range your clock check gives'
   }
 
   const witness: Witness | null = response.witness
@@ -648,6 +666,20 @@ export function caseFromExtraction(
         }
       : null
 
+  // A blank field is only useful to the operator if it says why it is blank.
+  const reviewNotes: Record<string, string> = {}
+  for (const obs of response.observations) {
+    if (typeof obs.reviewNote === 'string' && obs.reviewNote) {
+      reviewNotes[obs.id] = obs.reviewNote
+    }
+  }
+  if (flashNote) {
+    // Keep the reader's own reason (a blurred strip, say) and add what the
+    // operator can do about it, rather than replacing one with the other.
+    const key = (flashB ?? flashA)?.id ?? 'flash'
+    reviewNotes[key] = reviewNotes[key] ? `${reviewNotes[key]} · ${flashNote}` : flashNote
+  }
+
   return {
     departures,
     arrivals,
@@ -656,28 +688,13 @@ export function caseFromExtraction(
       requiredItem: '',
     },
     travel: { id: 'E05', min: 4, max: 11 },
-    clock: { id: 'E06', offsets: [5, 6, 7] },
+    clock: { id: 'E06', offsets: [...BASE_CLOCK_OFFSETS] },
     witness,
     blur: { id: 'E08', offsets: [] },
     exact,
     images,
     extractionMode: response.mode,
-    // A blank field is only useful to the operator if it says why it is blank.
-    reviewNotes: {
-      ...Object.fromEntries(
-        response.observations
-          .filter((obs) => typeof obs.reviewNote === 'string' && obs.reviewNote)
-          .map((obs) => [obs.id, obs.reviewNote as string]),
-      ),
-      // Flash frames uploaded but no offset derived: the operator supplies the
-      // narrowed range instead of the app guessing it from blurred pixels.
-      ...((flashA || flashB) && exact.offsets.length !== 1
-        ? {
-            [(flashB ?? flashA)?.id ?? 'flash']:
-              'flash offset not derived — a flash time is unreadable; enter the narrowed range your clock check gives',
-          }
-        : {}),
-    },
+    reviewNotes,
   }
 }
 
@@ -705,7 +722,7 @@ export function caseManual(
     arrivals,
     target: { destination: '', requiredItem: '' },
     travel: { id: 'E05', min: 4, max: 11 },
-    clock: { id: 'E06', offsets: [5, 6, 7] },
+    clock: { id: 'E06', offsets: [...BASE_CLOCK_OFFSETS] },
     witness: witnessText.trim()
       ? {
           id: 'E07',

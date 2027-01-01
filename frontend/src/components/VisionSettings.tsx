@@ -152,6 +152,14 @@ export function VisionSettings() {
           never silent.
         </p>
 
+        <p className="m">
+          A blurred clock is never guessed. The no-model reader keeps a timestamp
+          only when the OCR confidence is at least 0.80 <em>and</em> the clock strip
+          carries enough edge detail (sharpness 2500 on the demo pack; the obscured
+          flash frame scores 2141). Below either gate the time is left empty and the
+          review screen shows the measured number.
+        </p>
+
         <label className="upload-label" htmlFor="vision-provider">
           <span>Provider</span>
           <select

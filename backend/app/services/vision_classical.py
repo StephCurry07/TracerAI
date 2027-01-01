@@ -45,6 +45,22 @@ MIN_TEXT_SCORE = 0.80
 #: Ignore the header strip when looking for a destination word.
 _HEADER_HEIGHT = 60
 
+#: How much edge detail the clock strip must carry before its digits mean
+#: anything. Measured on the demo pack: every readable still scores 2730 or
+#: more inside the clock strip, the deliberately obscured flash frame scores
+#: 2141. Under the line the digits are gone, and reporting a time would be
+#: inventing one, so the frame is flagged for the operator with the number.
+MIN_CLOCK_SHARPNESS = 2500.0
+
+#: The clock strip, as fractions of the frame: top-right of the header bar.
+_CLOCK_BAND = (0.0, 0.10, 0.55, 1.0)
+
+#: Grey level of the paper label on the case. The synthetic stills are lit
+#: differently from scene to scene, so this sits below the brightest paper seen
+#: (Scene-04's label tops out around 190) and above the brushed metal of the
+#: case, which is the thing that must never be mistaken for the label.
+LABEL_BRIGHTNESS = 180
+
 
 def _cv2():
     try:
@@ -137,12 +153,48 @@ class ClassicalVisionAdapter:
                 "Enter the observations manually."
             )
 
-        readings: dict[str, object] = {"time": self._read_clock(image)}
+        # A blurred clock is not a reading with low confidence, it is no
+        # reading at all: a sharp-looking guess from mushy digits is the one
+        # failure this adapter must not produce.
+        blurred = self._clock_blur_note(image)
+        readings: dict[str, object] = {
+            "time": None if blurred else self._read_clock(image)
+        }
         if frame.role == "desk":
             readings["marking"] = self._read_marking(image)
         elif frame.role == "dock":
             readings["destination"] = self._read_destination(image)
+        if blurred is not None:
+            readings["reviewNote"] = blurred
         return readings
+
+    # ------------------------------------------------------------------ blur
+    def clock_sharpness(self, image: Any) -> float:
+        """Edge detail inside the clock strip — the blur number we can show.
+
+        A blurred or masked clock keeps its layout but loses its edges, so the
+        variance of the Laplacian over the strip collapses. Measured on a full
+        frame the same blur is invisible, which is why the strip is cropped
+        first: the rest of the still is sharp even when the digits are not.
+        """
+        cv2, _ = _cv2()
+        height, width = image.shape[:2]
+        top, bottom, left, right = _CLOCK_BAND
+        strip = image[int(height * top) : int(height * bottom), int(width * left) : width]
+        if strip.size == 0:
+            return 0.0
+        gray = cv2.cvtColor(strip, cv2.COLOR_BGR2GRAY)
+        return float(cv2.Laplacian(gray, cv2.CV_64F).var())
+
+    def _clock_blur_note(self, image: Any) -> str | None:
+        sharpness = self.clock_sharpness(image)
+        if sharpness >= MIN_CLOCK_SHARPNESS:
+            return None
+        return (
+            f"clock strip looks blurred (sharpness {sharpness:.0f}, "
+            f"needs {MIN_CLOCK_SHARPNESS:.0f}) — no time can be trusted from "
+            "this frame; enter it by hand or supply a cleaner flash"
+        )
 
     # ------------------------------------------------------------------- ocr
     def _ocr(self, image: Any) -> list[tuple[float, str, float]]:
@@ -201,7 +253,7 @@ class ClassicalVisionAdapter:
     def _label_box(self, gray: Any) -> tuple[int, int, int, int] | None:
         """The bright paper label on the case, whatever is printed on it."""
         cv2, np = _cv2()
-        mask = (gray > 200).astype(np.uint8) * 255
+        mask = (gray > LABEL_BRIGHTNESS).astype(np.uint8) * 255
         # Close across the printed shape: a star splits the white paper into
         # pieces, and the label must be found before its shape is measured.
         mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((17, 17), np.uint8))

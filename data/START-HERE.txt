@@ -1,0 +1,32 @@
+TRACER AI    /    10 synthetic handoff tests    /    Scenes 04–13
+
+Extract under data alongside the original Scene-1 to Scene-3 folders.
+Start a fresh investigation for each folder. Upload A1, A2 as desk and
+B1, B2 as dock. Keep both dock markings null. Review the case on the
+counter, ignoring stored equipment in the background. Never sort by file name.
+Only add calibration/flashA and flashB when the script asks for them.
+Use one shared offset from +5, +6, +7 seconds. Travel is 4–11 s inclusive.
+The target always requires the projector. Enter this inventory manually.
+
+Scene   Target     Projector     Mixer
+04      North      star          square
+05      North      circle        stripes
+06      North      triangle      square
+07      North      circle        stripes
+08      East       triangle      star
+09      West       triangle      square
+10      North      star          square
+11      North      circle        stripes
+12      East       star          triangle
+13      West       triangle      square
+
+For an unbiased test, keep ANSWERS.txt away from the vision model.
+The fixtures are synthetic and reuse camera viewpoints for controlled tests.
+Treat the two flash photos in each pair as observations of one shared event.
+Scene 12 includes a separate operator observation in ANSWERS.txt.
+
+90-second live demo
+1. Scene 04. Ask the audience to pick a van before revealing the flash.
+2. Scene 05. Watch for a guessed time. Correct the field from the log.
+3. Scene 08. Show a recall decision despite the clock crossing an hour.
+4. Scene 13. Reveal a perfect flash that still cannot resolve identity.

@@ -12,3 +12,7 @@ __pycache__/
 .pytest_cache/
 node_modules/
 frontend/dist/
+
+# Local virtualenvs, under the project's own names
+.tracerai/
+**/.traceai/

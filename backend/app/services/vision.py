@@ -249,7 +249,11 @@ class ConsensusVisionAdapter:
             return first
 
         merged: dict[str, object] = {}
-        notes: list[str] = []
+        # The primary explains *why* a field is blank (blurred clock, unreadable
+        # label). That reason must survive the cross-check, or the operator sees
+        # an empty box with no explanation.
+        first_note = _clean(first.get("reviewNote"))
+        notes: list[str] = [first_note] if first_note else []
         for field in _CROSSCHECK_FIELDS:
             left = _comparable(first.get(field))
             right = _comparable(second.get(field))
