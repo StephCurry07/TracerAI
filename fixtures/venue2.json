@@ -1,0 +1,182 @@
+{
+  "request": {
+    "departures": [
+      {
+        "id": "E01",
+        "time": "12:10:50",
+        "marking": "star",
+        "item": "mixer"
+      },
+      {
+        "id": "E02",
+        "time": "12:10:54",
+        "marking": "triangle",
+        "item": "projector"
+      }
+    ],
+    "arrivals": [
+      {
+        "id": "E03",
+        "time": "12:11:03",
+        "destination": "east",
+        "marking": null
+      },
+      {
+        "id": "E04",
+        "time": "12:11:06",
+        "destination": "west",
+        "marking": null
+      }
+    ],
+    "target": {
+      "destination": "east",
+      "requiredItem": "projector"
+    },
+    "travel": {
+      "id": "E05",
+      "min": 4,
+      "max": 11
+    },
+    "clock": {
+      "id": "E06",
+      "offsets": [
+        5,
+        6,
+        7
+      ]
+    },
+    "calibration": {
+      "id": "E08",
+      "offsets": [
+        7
+      ]
+    },
+    "witness": null
+  },
+  "response": {
+    "status": "MISROUTED",
+    "feasibleCount": 1,
+    "assignmentCount": 1,
+    "possibleItems": [
+      "mixer"
+    ],
+    "resolvingOffsets": [
+      7
+    ],
+    "scenarios": [
+      {
+        "offset": 5,
+        "legs": [
+          {
+            "departureId": "E01",
+            "arrivalId": "E03",
+            "seconds": 8
+          },
+          {
+            "departureId": "E02",
+            "arrivalId": "E04",
+            "seconds": 7
+          }
+        ],
+        "violations": [
+          "CALIBRATION"
+        ],
+        "witnessMatch": null
+      },
+      {
+        "offset": 5,
+        "legs": [
+          {
+            "departureId": "E01",
+            "arrivalId": "E04",
+            "seconds": 11
+          },
+          {
+            "departureId": "E02",
+            "arrivalId": "E03",
+            "seconds": 4
+          }
+        ],
+        "violations": [
+          "CALIBRATION"
+        ],
+        "witnessMatch": null
+      },
+      {
+        "offset": 6,
+        "legs": [
+          {
+            "departureId": "E01",
+            "arrivalId": "E03",
+            "seconds": 7
+          },
+          {
+            "departureId": "E02",
+            "arrivalId": "E04",
+            "seconds": 6
+          }
+        ],
+        "violations": [
+          "CALIBRATION"
+        ],
+        "witnessMatch": null
+      },
+      {
+        "offset": 6,
+        "legs": [
+          {
+            "departureId": "E01",
+            "arrivalId": "E04",
+            "seconds": 10
+          },
+          {
+            "departureId": "E02",
+            "arrivalId": "E03",
+            "seconds": 3
+          }
+        ],
+        "violations": [
+          "CALIBRATION",
+          "MIN:E02"
+        ],
+        "witnessMatch": null
+      },
+      {
+        "offset": 7,
+        "legs": [
+          {
+            "departureId": "E01",
+            "arrivalId": "E03",
+            "seconds": 6
+          },
+          {
+            "departureId": "E02",
+            "arrivalId": "E04",
+            "seconds": 5
+          }
+        ],
+        "violations": [],
+        "witnessMatch": null
+      },
+      {
+        "offset": 7,
+        "legs": [
+          {
+            "departureId": "E01",
+            "arrivalId": "E04",
+            "seconds": 9
+          },
+          {
+            "departureId": "E02",
+            "arrivalId": "E03",
+            "seconds": 2
+          }
+        ],
+        "violations": [
+          "MIN:E02"
+        ],
+        "witnessMatch": null
+      }
+    ]
+  }
+}

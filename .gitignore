@@ -1,0 +1,12 @@
+# Local secrets (contains API keys — never commit)
+.claude/settings.json
+.env
+.env.*
+
+# Raw private uploads and generated caches
+backend/uploads/
+__pycache__/
+*.pyc
+.pytest_cache/
+node_modules/
+frontend/dist/
