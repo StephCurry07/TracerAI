@@ -2,6 +2,9 @@
 .claude/settings.json
 .env
 .env.*
+# ...but the templates carry no secrets and belong in the repo, so a teammate
+# knows which names to set. Copy one to `.env` and fill it in.
+!.env.example
 
 # Raw private uploads and generated caches
 backend/uploads/

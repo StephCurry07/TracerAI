@@ -40,6 +40,28 @@ takes `(request, result, offsets)`.
 All provider credentials stay on the backend; never commit `.env` files, keys or
 `.claude/settings.json`.
 
+### The local `.env` file
+
+`.env` is git-ignored; `.env.example` is committed and carries no secrets. Copy it
+once, then start the API with the file loaded:
+
+```bash
+cd backend
+cp .env.example .env          # once
+python -m uvicorn app.main:app --reload --port 8000 --env-file .env
+```
+
+Notes that matter when a demo goes wrong:
+
+- Nothing reads `.env` on its own. Without `--env-file` the process uses only the
+  variables exported in the shell, which is why the plain command in
+  `AGENTS.md` still works on a fresh clone that has no `.env`.
+- An exported variable wins over the file, so `$env:TRACER_VISION_PROVIDER="gemini"`
+  still overrides it for one shell.
+- The UI's reader settings win over both, and its key lives in memory only.
+- `frontend/.env` (from `frontend/.env.example`) sets `TRACER_API_PORT`, the port
+  the Vite proxy sends `/api` to. It must match the `--port` above.
+
 | Variable | Default | Purpose |
 |---|---|---|
 | `TRACER_VISION_PROVIDER` | unset → local classical extractor when no `TRACER_LLM_*` credentials are set | `classical`/`opencv`/`local` selects OpenCV geometry + RapidOCR; `openai`/`openai-compatible`/`compatible`/`groq`/`openrouter`/`mistral`/`ollama`/`vllm` selects the OpenAI-compatible adapter; `null`/`none`/`off` disables extraction (`503` on cache misses). Unknown/misconfigured providers fail closed with `503`. |
